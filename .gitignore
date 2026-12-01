@@ -1,0 +1,16 @@
+# External raw art workspace & local backups
+art/
+backups/
+
+# GameMaker Studio 2 / backup & temp files
+*.old.yy
+*.bak
+*.tmp
+*.log
+logs/
+
+# OS & Python cache
+Thumbs.db
+.DS_Store
+__pycache__/
+*.pyc
