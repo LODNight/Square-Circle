@@ -485,3 +485,115 @@ function scr_debug_dump_waves(_ctrl) {
     }
     show_debug_message("WAVE_DUMP_PATH=" + _path);
 }
+
+/// @desc Export real S3 upgrade_db, role_db, rarity_db, variant_db, skill_db, and cfg to telemetry/upgrade_dump.json
+function scr_debug_dump_upgrades(_ctrl) {
+    var _roles = [];
+    for (var i = 0; i < array_length(global.role_db); i++) {
+        var _r = global.role_db[i];
+        var _sk = global.skill_db[$ _r.skill_id];
+        array_push(_roles, {
+            id: _r.id,
+            key: global.role_keys[i],
+            name: _r.name,
+            short: _r.short,
+            frontline: _r.frontline,
+            skill_id: _r.skill_id,
+            skill_name: _sk.name,
+            skill_desc: _sk.desc,
+            skill_mana: _sk.max_mana,
+            max_hp: _r.max_hp,
+            atk_damage: _r.atk_damage,
+            defense: _r.defense,
+            atk_range: _r.atk_range,
+            atk_speed: _r.atk_speed,
+            move_speed: _r.move_speed,
+            dodge: _r.dodge,
+            aoe_radius: _r.aoe_radius,
+            aoe_ratio: _r.aoe_ratio,
+            heal_ratio: _r.heal_ratio,
+            trait: _r.trait
+        });
+    }
+
+    var _rarities = [];
+    for (var j = 0; j < array_length(global.rarity_db); j++) {
+        var _rar = global.rarity_db[j];
+        var _ve = false;
+        for (var v = 0; v < array_length(global.cfg.variant_rarities); v++) {
+            if (_rar.id == global.cfg.variant_rarities[v]) _ve = true;
+        }
+        array_push(_rarities, {
+            id: _rar.id,
+            key: global.rarity_keys[j],
+            name: _rar.name,
+            short: _rar.short,
+            mult: _rar.mult,
+            sell_gold: _rar.sell_gold,
+            absorb_val: _rar.absorb_val,
+            variant_eligible: _ve
+        });
+    }
+
+    var _upgrades = [];
+    for (var u = 0; u < array_length(global.upgrade_list); u++) {
+        var _up = global.upgrade_list[u];
+        var _uname = scr_loc(_up.name_key);
+        var _udesc = (_up.desc_val > 0) ? scr_loc(_up.desc_key, [_up.desc_val]) : scr_loc(_up.desc_key);
+        array_push(_upgrades, {
+            id: _up.id,
+            role: _up.role,
+            tier: _up.tier,
+            name: _uname,
+            desc: _udesc,
+            desc_val: _up.desc_val,
+            requires: _up.requires,
+            mods: _up.mods,
+            special: _up.special
+        });
+    }
+    var _fb = global.upgrade_db[$ "up_fallback_atk"];
+    array_push(_upgrades, {
+        id: _fb.id,
+        role: _fb.role,
+        tier: _fb.tier,
+        name: scr_loc(_fb.name_key),
+        desc: scr_loc(_fb.desc_key, [_fb.desc_val]),
+        desc_val: _fb.desc_val,
+        requires: _fb.requires,
+        mods: _fb.mods,
+        special: _fb.special
+    });
+
+    var _payload = {
+        schema_version: 2,
+        source: "scr_upgrade_db_init",
+        config: {
+            level_max: global.cfg.level_max,
+            exp_to_next_base: global.cfg.exp_to_next_base,
+            level_stat_step: global.cfg.level_stat_step,
+            awaken_levels: global.cfg.awaken_levels,
+            awaken_options: global.cfg.awaken_options,
+            awaken_tier_scale: global.cfg.awaken_tier_scale,
+            feed_refund_ratio: global.cfg.feed_refund_ratio,
+            feed_same_role_mult: global.cfg.feed_same_role_mult,
+            sell_level_step: global.cfg.sell_level_step
+        },
+        roles: _roles,
+        rarities: _rarities,
+        variants: global.variant_db,
+        skills: global.skill_db,
+        upgrades: _upgrades
+    };
+
+    var _dir = game_save_id + "telemetry";
+    if (!directory_exists(_dir)) directory_create(_dir);
+    var _path = _dir + "/upgrade_dump.json";
+    var _fh = file_text_open_write(_path);
+    if (_fh >= 0) {
+        file_text_write_string(_fh, json_stringify(_payload));
+        file_text_writeln(_fh);
+        file_text_close(_fh);
+    }
+    show_debug_message("UPGRADE_DUMP_PATH=" + _path);
+}

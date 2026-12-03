@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Generate Mermaid upgrade-branch diagrams and reference tables for all 6 hero
-classes in Square & Circle (S3: Level 1-9 + Awakening at Lv 3, 6, 9).
+Generate docs/HERO_UPGRADE_TREE.md and art/viewer/upgrade-tree-data.js directly
+from GameMaker's real upgrade_dump.json (`Runner.exe ... --dump-upgrades`) and
+tools/icon-map.json. Zero hardcoded upgrade or stat formulas in Python.
 
 Usage:
-    python tools/generate_upgrade_diagram.py --out docs/HERO_UPGRADE_TREE.md
+    python tools/generate_upgrade_diagram.py --in tools/upgrade_dump.json --icons tools/icon-map.json
 """
 
 from __future__ import annotations
@@ -15,306 +16,298 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-AWAKEN_LEVELS = [3, 6, 9]
-EXP_TO_NEXT_BASE = 2
-LEVEL_STAT_STEP = 0.05
-SELL_LEVEL_STEP = 0.10
-FEED_REFUND_RATIO = 0.5
-FEED_SAME_ROLE_MULT = 1.5
-AWAKEN_TIER_SCALE = [1.0, 1.5, 2.0]
 
-RARITIES = [
-    {"id": "common", "name": "Common", "mult": 1.0, "sell_gold": 5, "absorb_val": 1, "variant_eligible": False, "color": "#7a7268"},
-    {"id": "uncommon", "name": "Uncommon", "mult": 1.25, "sell_gold": 8, "absorb_val": 2, "variant_eligible": False, "color": "#3b7a52"},
-    {"id": "rare", "name": "Rare", "mult": 1.55, "sell_gold": 12, "absorb_val": 3, "variant_eligible": False, "color": "#2e5f94"},
-    {"id": "epic", "name": "Epic", "mult": 1.95, "sell_gold": 18, "absorb_val": 5, "variant_eligible": True, "color": "#6e3f8a"},
-    {"id": "legendary", "name": "Legendary", "mult": 2.5, "sell_gold": 28, "absorb_val": 8, "variant_eligible": True, "color": "#b87d1c"},
-    {"id": "mystic", "name": "Mystic", "mult": 3.5, "sell_gold": 50, "absorb_val": 12, "variant_eligible": False, "color": "#9b2335"},
-]
-
-GENERIC_UPGRADES = [
-    {"id": "up_gen_atk", "name": "Sharpened", "stat": "+12% ATK", "t1": "+12% ATK", "t2": "+18% ATK", "t3": "+24% ATK"},
-    {"id": "up_gen_hp", "name": "Fortified", "stat": "+15% HP", "t1": "+15% HP", "t2": "+22.5% HP", "t3": "+30% HP"},
-    {"id": "up_gen_spd", "name": "Quick Hands", "stat": "+10% Attack Speed", "t1": "+10% ASPD", "t2": "+15% ASPD", "t3": "+20% ASPD"},
-    {"id": "up_gen_vamp", "name": "Vampiric", "stat": "+8% Lifesteal", "t1": "+8% Lifesteal", "t2": "+12% Lifesteal", "t3": "+16% Lifesteal"},
-    {"id": "up_gen_mana", "name": "Focus", "stat": "+15% Mana Gain", "t1": "+15% Mana", "t2": "+22.5% Mana", "t3": "+30% Mana"},
-    {"id": "up_gen_def", "name": "Hardened", "stat": "+12% DEF", "t1": "+12% DEF", "t2": "+18% DEF", "t3": "+24% DEF"},
-]
-
-CLASS_TREES: list[dict[str, Any]] = [
-    {
-        "role": "Warrior",
-        "key": "warrior",
-        "base_stats": "HP 130 | ATK 18 | DEF 8 | RNG 20 | CD 45t",
-        "stats": {"hp": 130, "atk": 18, "def": 8, "rng": 20, "cd": 45, "dodge": 5},
-        "base_skill": "Whirlwind Cleave (80 Mana, 145% ATK AoE r=85)",
-        "t1": {"id": "up_warrior_t1_wide_arc", "name": "Wide Arc", "desc": "Whirlwind +25% radius"},
-        "t2": {"id": "up_warrior_t2_berserker", "name": "Berserker", "desc": "+25% ATK, -10% HP"},
-        "t3": {"id": "up_warrior_t3_twin_cleave", "name": "Twin Cleave", "desc": "2nd Whirlwind after 20t (60% dmg)"},
-        "variant": {
-            "id": "knight",
-            "name": "Ascend: Knight",
-            "cond": "Epic / Legendary only (Mystic skips Ascend)",
-            "mults": "HP x1.15 | ATK x1.20 | DEF x1.15",
-            "hp_mult": 1.15,
-            "atk_mult": 1.20,
-            "def_mult": 1.15,
-            "dodge_bonus": 0,
-            "skill": "Royal Judgment (175% wider Cleave r=110 + 20% HP Shield)",
-        },
-    },
-    {
-        "role": "Tank",
-        "key": "tank",
-        "base_stats": "HP 240 | ATK 10 | DEF 18 | RNG 18 | CD 75t",
-        "stats": {"hp": 240, "atk": 10, "def": 18, "rng": 18, "cd": 75, "dodge": 2},
-        "base_skill": "Iron Bastion (80 Mana, 35% HP Shield + Taunt r=180)",
-        "t1": {"id": "up_tank_t1_bulwark", "name": "Bulwark", "desc": "Iron Bastion shield +10% Max HP"},
-        "t2": {"id": "up_tank_t2_provoke", "name": "Provoke", "desc": "Taunt +30% dur, +10 DEF while Taunting"},
-        "t3": {"id": "up_tank_t3_retaliation", "name": "Retaliation", "desc": "Always reflect 15% dmg (no shield needed)"},
-        "variant": {
-            "id": "heavy_armor",
-            "name": "Ascend: Heavy Armor",
-            "cond": "Epic / Legendary only (Mystic skips Ascend)",
-            "mults": "HP x1.25 | ATK x1.05 | DEF x1.30",
-            "hp_mult": 1.25,
-            "atk_mult": 1.05,
-            "def_mult": 1.30,
-            "dodge_bonus": 0,
-            "skill": "Juggernaut Aegis (50% HP Shield, Taunt r=240, 25% Reflect)",
-        },
-    },
-    {
-        "role": "Assassin",
-        "key": "assassin",
-        "base_stats": "HP 95 | ATK 26 | DEF 4 | RNG 20 | CD 35t | Dodge 20%",
-        "stats": {"hp": 95, "atk": 26, "def": 4, "rng": 20, "cd": 35, "dodge": 20},
-        "base_skill": "Shadow Step (70 Mana, Blink backline 220% Crit)",
-        "t1": {"id": "up_assassin_t1_lethal_edge", "name": "Lethal Edge", "desc": "+15% Crit chance"},
-        "t2": {"id": "up_assassin_t2_afterimage", "name": "Afterimage", "desc": "+10% Dodge, Shadow Step -10 Mana"},
-        "t3": {"id": "up_assassin_t3_reaper", "name": "Reaper", "desc": "On kill: +35 Mana & heal 15% Max HP"},
-        "variant": {
-            "id": "mercenary",
-            "name": "Ascend: Mercenary",
-            "cond": "Epic / Legendary only (Mystic skips Ascend)",
-            "mults": "HP x1.10 | ATK x1.25 | DEF x1.05 | Dodge +8",
-            "hp_mult": 1.10,
-            "atk_mult": 1.25,
-            "def_mult": 1.05,
-            "dodge_bonus": 8,
-            "skill": "Executioner's Mark (260% Crit, 30% heal & 35 Mana on kill)",
-        },
-    },
-    {
-        "role": "Mage",
-        "key": "mage",
-        "base_stats": "HP 85 | ATK 22 | DEF 3 | RNG 180 | CD 60t",
-        "stats": {"hp": 85, "atk": 22, "def": 3, "rng": 180, "cd": 60, "dodge": 5},
-        "base_skill": "Arcane Frost Nova (90 Mana, 135% ATK AoE + Slow + Burn)",
-        "t1": {"id": "up_mage_t1_wide_nova", "name": "Wide Nova", "desc": "Nova +20% radius"},
-        "t2": {"id": "up_mage_t2_searing", "name": "Searing", "desc": "Burn +40% dmg, +60 ticks"},
-        "t3": {"id": "up_mage_t3_overload", "name": "Overload", "desc": "Nova +25% dmg, Max Mana +15%"},
-        "variant": None,
-    },
-    {
-        "role": "Archer",
-        "key": "archer",
-        "base_stats": "HP 95 | ATK 19 | DEF 4 | RNG 240 | CD 50t",
-        "stats": {"hp": 95, "atk": 19, "def": 4, "rng": 240, "cd": 50, "dodge": 8},
-        "base_skill": "Piercing Volley (80 Mana, 3 arrows 125% ATK, 35% pierce)",
-        "t1": {"id": "up_archer_t1_piercing_tips", "name": "Piercing Tips", "desc": "+15% Armor Pierce"},
-        "t2": {"id": "up_archer_t2_extra_arrows", "name": "Extra Arrows", "desc": "Volley +2 arrows"},
-        "t3": {"id": "up_archer_t3_hunters_mark", "name": "Hunter's Mark", "desc": "Hit targets take +20% dmg from all sources (180t)"},
-        "variant": None,
-    },
-    {
-        "role": "Support",
-        "key": "support",
-        "base_stats": "HP 110 | ATK 12 | DEF 6 | RNG 170 | CD 65t",
-        "stats": {"hp": 110, "atk": 12, "def": 6, "rng": 170, "cd": 65, "dodge": 5},
-        "base_skill": "Sanctuary Hymn (80 Mana, Heal 2 allies 160% +30% ASPD Haste)",
-        "t1": {"id": "up_support_t1_gentle_light", "name": "Gentle Light", "desc": "+20% Healing"},
-        "t2": {"id": "up_support_t2_wide_hymn", "name": "Wide Hymn", "desc": "Sanctuary targets 3 allies, +20% radius"},
-        "t3": {"id": "up_support_t3_aegis_hymn", "name": "Aegis Hymn", "desc": "Sanctuary grants Shield = 15% target Max HP"},
-        "variant": None,
-    },
-]
+def to_viewer_icon(repo_path: str) -> str:
+    if not repo_path:
+        return ""
+    p = repo_path.replace("\\", "/")
+    if p.startswith("art/"):
+        return "../" + p[len("art/"):]
+    return p
 
 
-def build_exp_table() -> list[tuple[int, int, int, float, str]]:
-    rows = []
+def resolve_upgrade_icon(up_id: str, special: str, icon_map: dict[str, Any]) -> str:
+    if special.startswith("ascend_"):
+        vkey = special[len("ascend_"):]
+        return to_viewer_icon(icon_map.get("variants", {}).get(vkey, ""))
+    if up_id in icon_map.get("upgrades", {}):
+        return to_viewer_icon(icon_map["upgrades"][up_id])
+    # Match generic t1/t2/t3 slug to tools/icon-map.json generics
+    if up_id == "up_fallback_atk":
+        return to_viewer_icon(icon_map.get("generics", {}).get("up_fallback_atk", ""))
+    for slug in ("atk", "hp", "spd", "vamp", "mana", "def"):
+        if up_id.endswith("_" + slug):
+            return to_viewer_icon(icon_map.get("generics", {}).get("up_gen_" + slug, ""))
+    return ""
+
+
+def clean_num(val: Any) -> int | float:
+    f = float(val)
+    if abs(f - round(f)) < 1e-9:
+        return int(round(f))
+    return round(f, 4)
+
+
+def build_clean_data(raw: dict[str, Any], icon_map: dict[str, Any]) -> dict[str, Any]:
+    cfg_raw = raw["config"]
+    level_max = int(round(float(cfg_raw["level_max"])))
+    exp_base = int(round(float(cfg_raw["exp_to_next_base"])))
+    lv_step = float(cfg_raw["level_stat_step"])
+    sell_step = float(cfg_raw["sell_level_step"])
+    awaken_levels = [int(round(float(x))) for x in cfg_raw["awaken_levels"]]
+    awaken_scale = [float(x) for x in cfg_raw["awaken_tier_scale"]]
+
+    exp_curve = []
     cum = 0
-    for lv in range(1, 10):
-        to_next = 0 if lv == 9 else (EXP_TO_NEXT_BASE + lv)
-        stat_mult = 1.0 + (lv - 1) * LEVEL_STAT_STEP
-        milestone = f"Awaken Tier {AWAKEN_LEVELS.index(lv) + 1}" if lv in AWAKEN_LEVELS else "—"
-        rows.append((lv, to_next, cum, stat_mult, milestone))
+    for lv in range(1, level_max + 1):
+        to_next = 0 if lv >= level_max else (exp_base + lv)
+        mult = round(1.0 + (lv - 1) * lv_step, 4)
+        ms = f"Awaken Tier {awaken_levels.index(lv) + 1}" if lv in awaken_levels else "—"
+        exp_curve.append({
+            "lv": lv,
+            "to_next": to_next,
+            "cum_exp": cum,
+            "stat_mult": mult,
+            "milestone": ms,
+        })
         cum += to_next
-    return rows
+
+    rarities = []
+    for r in raw["rarities"]:
+        rarities.append({
+            "id": int(round(float(r["id"]))),
+            "key": str(r["key"]),
+            "name": str(r["name"]),
+            "short": str(r["short"]),
+            "mult": float(r["mult"]),
+            "sell_gold": int(round(float(r["sell_gold"]))),
+            "absorb_val": int(round(float(r["absorb_val"]))),
+            "variant_eligible": bool(r["variant_eligible"]),
+        })
+
+    upgrades_by_id: dict[str, dict[str, Any]] = {}
+    upgrades_list: list[dict[str, Any]] = []
+    for u in raw["upgrades"]:
+        uid = str(u["id"])
+        spec = str(u.get("special", ""))
+        clean_mods = {k: clean_num(v) for k, v in (u.get("mods") or {}).items()}
+        entry = {
+            "id": uid,
+            "role": str(u["role"]),
+            "tier": int(round(float(u["tier"]))),
+            "name": str(u["name"]),
+            "desc": str(u["desc"]),
+            "desc_val": clean_num(u.get("desc_val", 0)),
+            "requires": str(u.get("requires", "")),
+            "mods": clean_mods,
+            "special": spec,
+            "icon": resolve_upgrade_icon(uid, spec, icon_map),
+        }
+        upgrades_by_id[uid] = entry
+        upgrades_list.append(entry)
+
+    variants = raw.get("variants", {})
+    skills = raw.get("skills", {})
+    roles = []
+    for rl in raw["roles"]:
+        rkey = str(rl["key"])
+        sk_id = str(rl["skill_id"])
+        role_upgrades = {1: [], 2: [], 3: []}
+        ascend_upgrade = None
+        for u in upgrades_list:
+            if u["role"] == rkey and u["tier"] in (1, 2, 3):
+                if u["special"].startswith("ascend_"):
+                    ascend_upgrade = u
+                else:
+                    role_upgrades[u["tier"]].append(u)
+
+        var_key = ascend_upgrade["special"][len("ascend_"):] if ascend_upgrade else ""
+        var_data = None
+        if var_key and var_key in variants:
+            vb = variants[var_key]
+            var_data = {
+                "id": var_key,
+                "upgrade_id": ascend_upgrade["id"],
+                "name": str(vb["name"]),
+                "hp_mult": float(vb["hp_mult"]),
+                "atk_mult": float(vb["atk_mult"]),
+                "def_mult": float(vb["def_mult"]),
+                "dodge_bonus": int(round(float(vb["dodge_bonus"]))),
+                "skill_name": str(vb["skill_name"]),
+                "skill_desc": str(vb["skill_desc"]),
+                "icon": to_viewer_icon(icon_map.get("variants", {}).get(var_key, "")),
+            }
+
+        roles.append({
+            "id": int(round(float(rl["id"]))),
+            "key": rkey,
+            "name": str(rl["name"]),
+            "short": str(rl["short"]),
+            "frontline": bool(rl["frontline"]),
+            "trait": str(rl["trait"]),
+            "skill_id": sk_id,
+            "skill_name": str(rl["skill_name"]),
+            "skill_desc": str(rl["skill_desc"]),
+            "skill_mana": int(round(float(rl["skill_mana"]))),
+            "skill_icon": to_viewer_icon(icon_map.get("skills", {}).get(sk_id, "")),
+            "stats": {
+                "max_hp": int(round(float(rl["max_hp"]))),
+                "atk_damage": int(round(float(rl["atk_damage"]))),
+                "defense": int(round(float(rl["defense"]))),
+                "atk_range": int(round(float(rl["atk_range"]))),
+                "atk_speed": int(round(float(rl["atk_speed"]))),
+                "move_speed": float(rl["move_speed"]),
+                "dodge": int(round(float(rl["dodge"]))),
+                "aoe_radius": int(round(float(rl["aoe_radius"]))),
+                "aoe_ratio": float(rl["aoe_ratio"]),
+                "heal_ratio": float(rl["heal_ratio"]),
+            },
+            "t1": role_upgrades[1][0] if role_upgrades[1] else None,
+            "t2": role_upgrades[2][0] if role_upgrades[2] else None,
+            "t3": role_upgrades[3][0] if role_upgrades[3] else None,
+            "ascend": ascend_upgrade,
+            "variant": var_data,
+        })
+
+    generic_by_tier = {
+        "1": [u for u in upgrades_list if u["role"] == "generic" and u["tier"] == 1],
+        "2": [u for u in upgrades_list if u["role"] == "generic" and u["tier"] == 2],
+        "3": [u for u in upgrades_list if u["role"] == "generic" and u["tier"] == 3],
+    }
+
+    return {
+        "schema_version": 2,
+        "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "source": str(raw.get("source", "scr_upgrade_db_init")),
+        "config": {
+            "level_max": level_max,
+            "exp_to_next_base": exp_base,
+            "level_stat_step": lv_step,
+            "awaken_levels": awaken_levels,
+            "awaken_options": int(round(float(cfg_raw["awaken_options"]))),
+            "awaken_tier_scale": awaken_scale,
+            "feed_refund_ratio": float(cfg_raw["feed_refund_ratio"]),
+            "feed_same_role_mult": float(cfg_raw["feed_same_role_mult"]),
+            "sell_level_step": sell_step,
+        },
+        "exp_curve": exp_curve,
+        "rarities": rarities,
+        "skills": skills,
+        "variants": variants,
+        "roles": roles,
+        "generic_by_tier": generic_by_tier,
+        "upgrades": upgrades_list,
+        "upgrades_by_id": upgrades_by_id,
+        "icon_map": {
+            "licenses": icon_map.get("licenses", []),
+            "relics": {k: to_viewer_icon(v) for k, v in icon_map.get("relics", {}).items()},
+            "synergies": {k: to_viewer_icon(v) for k, v in icon_map.get("synergies", {}).items()},
+        },
+    }
 
 
-def render_class_mermaid(cls: dict[str, Any]) -> list[str]:
-    k = cls["key"]
-    role = cls["role"]
-    t1 = cls["t1"]
-    t2 = cls["t2"]
-    t3 = cls["t3"]
-    var = cls["variant"]
-
-    lines = [
-        f"### {role}",
-        "",
-        f"- **Base Stats (Lv 1 Common):** `{cls['base_stats']}`",
-        f"- **Base Skill:** {cls['base_skill']}",
-        "",
-        "```mermaid",
-        "flowchart LR",
-        f'    {k}_lv1["Lv 1 {role}\\nBase Skill"]',
-        f'    {k}_t1{{"Lv 3 · Tier 1 (7 EXP)\\nPick 1 of 3"}}',
-        f'    {k}_t1_r["Role: {t1["name"]}\\n{t1["desc"]}"]',
-        f'    {k}_t1_g["Generic Pool (x1.0)\\nATK/HP/DEF/ASPD/Lifesteal/Mana"]',
-        f'    {k}_t2{{"Lv 6 · Tier 2 (25 EXP)\\nPick 1 of 3"}}',
-        f'    {k}_t2_r["Role: {t2["name"]}\\n{t2["desc"]}"]',
-        f'    {k}_t2_g["Generic Pool (x1.5)\\nScaled +50%"]',
-        f'    {k}_t3{{"Lv 9 · Tier 3 (52 EXP)\\nPick 1 of 3"}}',
-        f'    {k}_t3_r["Role: {t3["name"]}\\n{t3["desc"]}"]',
-        f'    {k}_t3_g["Generic Pool (x2.0)\\nScaled +100%"]',
-        f'    {k}_lv1 -->|Feed EXP| {k}_t1',
-        f'    {k}_t1 -->|Guaranteed 1 slot| {k}_t1_r',
-        f'    {k}_t1 -->|Fill remaining| {k}_t1_g',
-        f'    {k}_t1_r -->|Feed EXP| {k}_t2',
-        f'    {k}_t1_g -->|Feed EXP| {k}_t2',
-        f'    {k}_t2 -->|Guaranteed 1 slot| {k}_t2_r',
-        f'    {k}_t2 -->|Fill remaining| {k}_t2_g',
-    ]
-
-    if var is not None:
-        lines.extend([
-            f'    {k}_t2_v["{var["name"]}\\n{var["mults"]}\\n{var["skill"]}"]',
-            f'    {k}_t2 -->|"Epic/Legendary only"| {k}_t2_v',
-            f'    {k}_t2_v -->|Feed EXP| {k}_t3',
-        ])
-
-    lines.extend([
-        f'    {k}_t2_r -->|Feed EXP| {k}_t3',
-        f'    {k}_t2_g -->|Feed EXP| {k}_t3',
-        f'    {k}_t3 -->|Guaranteed 1 slot| {k}_t3_r',
-        f'    {k}_t3 -->|Fill remaining| {k}_t3_g',
-        "```",
-        "",
-    ])
-    return lines
-
-
-def generate_markdown() -> str:
+def render_markdown(data: dict[str, Any]) -> str:
     lines: list[str] = [
-        "# Square & Circle — Hero Upgrade & Awakening Diagrams (S3 Spec)",
+        "# Square & Circle — Hero Upgrade & Awakening Diagrams (Synced from GML `upgrade_dump.json`)",
         "",
-        f"- **Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-        "- **Progression Model:** `Level 1..9` (`+5% HP/ATK/DEF per level`) + `Awakening` at `Lv 3, 6, 9` (3 choices per milestone)",
-        "- **Variant Rule:** Only `Warrior`, `Tank`, `Assassin` at `Epic` or `Legendary` receive a guaranteed **Ascend** branch at **Tier 2 (Lv 6)**. `Mystic` and `Common..Rare` stay on base art and choose from Role + Generic options.",
+        f"- **Generated:** {data['generated_at']}",
+        f"- **Source:** `{data['source']}()` (`tools/upgrade_dump.json` + `tools/icon-map.json`)",
+        f"- **Progression Model:** `Level 1..{data['config']['level_max']}` (`+{int(round(data['config']['level_stat_step']*100))}% HP/ATK/DEF per level`) + `Awakening` at `Lv {data['config']['awaken_levels']}`",
         "",
-        "## 1. Awakening Flow Overview",
+        "## 1. Level & EXP Curve",
         "",
-        "```mermaid",
-        "flowchart LR",
-        '    ROLL["Roll / Place Hero\\nLv 1 (0 EXP)"] --> FEED["Feed Material in PREP\\n+absorb_val + 50% exp_total\\n(x1.5 if Same Role)"]',
-        '    FEED -->|"Lv hits 3, 6, or 9"| QUEUE["pending_picks += 1\\n(Begin Wave Locked)"]',
-        '    QUEUE --> MODAL["UPGRADE_CHOICE Modal\\n3 Options: Ascend (if eligible) + Role + Generic"]',
-        '    MODAL --> APPLY["Add to hero.picks\\nRebuild hero.mods & Recalc Stats"]',
-        '    APPLY -->|"pending_picks > 0"| MODAL',
-        '    APPLY -->|"pending_picks == 0"| READY["Ready for COMBAT"]',
-        "```",
-        "",
-        "## 2. Level & EXP Curve (`Lv 1..9`)",
-        "",
-        "| Level | EXP to Next | Cumulative EXP (`exp_total`) | Level Stat Mult (HP/ATK/DEF) | Awakening Milestone |",
-        "|------:|------------:|-----------------------------:|-----------------------------:|---------------------|",
+        "| Level | EXP to Next | Cumulative EXP (`exp_total`) | Level Stat Mult | Awakening Milestone |",
+        "|------:|------------:|-----------------------------:|----------------:|---------------------|",
     ]
-
-    for lv, to_next, cum, mult, ms in build_exp_table():
-        next_str = "MAX" if to_next == 0 else str(to_next)
-        lines.append(f"| Lv {lv} | {next_str} | {cum} | `x{mult:.2f}` | {ms} |")
+    for e in data["exp_curve"]:
+        nx = "MAX" if e["to_next"] == 0 else str(e["to_next"])
+        lines.append(f"| Lv {e['lv']} | {nx} | {e['cum_exp']} | `x{e['stat_mult']:.2f}` | {e['milestone']} |")
 
     lines.extend([
         "",
-        "## 3. Generic Awakening Pool (`awaken_tier_scale = [1.0, 1.5, 2.0]`)",
+        "## 2. Generic Awakening Pool (from `global.upgrade_db`)",
         "",
-        "| ID | Name | Tier 1 (Lv 3) | Tier 2 (Lv 6) | Tier 3 (Lv 9) |",
-        "|----|------|---------------|---------------|---------------|",
+        "| Tier 1 (Lv 3) | Tier 2 (Lv 6) | Tier 3 (Lv 9) |",
+        "|---------------|---------------|---------------|",
     ])
-    for g in GENERIC_UPGRADES:
-        lines.append(f"| `{g['id']}` | **{g['name']}** | {g['t1']} | {g['t2']} | {g['t3']} |")
-    lines.append("| `up_fallback_atk` | **Fallback** | +10% ATK *(auto-granted only if pool is exhausted)* | +10% ATK | +10% ATK |")
-    lines.append("")
-    lines.append("## 4. Class Upgrade Branch Diagrams (All 6 Roles)")
-    lines.append("")
+    g1, g2, g3 = data["generic_by_tier"]["1"], data["generic_by_tier"]["2"], data["generic_by_tier"]["3"]
+    for i in range(min(len(g1), len(g2), len(g3))):
+        lines.append(f"| **{g1[i]['name']}** ({g1[i]['desc']}) | **{g2[i]['name']}** ({g2[i]['desc']}) | **{g3[i]['name']}** ({g3[i]['desc']}) |")
 
-    for cls in CLASS_TREES:
-        lines.extend(render_class_mermaid(cls))
-
+    lines.extend(["", "## 3. Class Upgrade Branch Diagrams (All 6 Roles)", ""])
+    for rl in data["roles"]:
+        k = rl["key"]
+        s = rl["stats"]
+        lines.append(f"### {rl['name']}")
+        lines.append("")
+        lines.append(f"- **Base Stats (Lv 1 Common):** `HP {s['max_hp']} | ATK {s['atk_damage']} | DEF {s['defense']} | RNG {s['atk_range']} | CD {s['atk_speed']}t`")
+        lines.append(f"- **Base Skill:** {rl['skill_name']} ({rl['skill_mana']} Mana — {rl['skill_desc']})")
+        lines.append("")
+        lines.append("```mermaid")
+        lines.append("flowchart LR")
+        lines.append(f'    {k}_lv1["Lv 1 {rl["name"]}\\n{rl["skill_name"]}"]')
+        lines.append(f'    {k}_t1{{"Lv 3 · Tier 1 (7 EXP)"}}')
+        lines.append(f'    {k}_t1_r["Role: {rl["t1"]["name"]}\\n{rl["t1"]["desc"]}"]')
+        lines.append(f'    {k}_t1_g["Generic Pool (x1.0)"]')
+        lines.append(f'    {k}_t2{{"Lv 6 · Tier 2 (25 EXP)"}}')
+        lines.append(f'    {k}_t2_r["Role: {rl["t2"]["name"]}\\n{rl["t2"]["desc"]}"]')
+        lines.append(f'    {k}_t2_g["Generic Pool (x1.5)"]')
+        lines.append(f'    {k}_t3{{"Lv 9 · Tier 3 (52 EXP)"}}')
+        lines.append(f'    {k}_t3_r["Role: {rl["t3"]["name"]}\\n{rl["t3"]["desc"]}"]')
+        lines.append(f'    {k}_t3_g["Generic Pool (x2.0)"]')
+        lines.append(f"    {k}_lv1 -->|Feed EXP| {k}_t1")
+        lines.append(f"    {k}_t1 --> {k}_t1_r")
+        lines.append(f"    {k}_t1 --> {k}_t1_g")
+        lines.append(f"    {k}_t1_r --> {k}_t2")
+        lines.append(f"    {k}_t1_g --> {k}_t2")
+        lines.append(f"    {k}_t2 --> {k}_t2_r")
+        lines.append(f"    {k}_t2 --> {k}_t2_g")
+        if rl["variant"]:
+            v = rl["variant"]
+            lines.append(f'    {k}_t2_v["Ascend: {v["name"]}\\nHP x{v["hp_mult"]} ATK x{v["atk_mult"]} DEF x{v["def_mult"]}\\n{v["skill_name"]}"]')
+            lines.append(f'    {k}_t2 -->|"Epic/Legendary only"| {k}_t2_v')
+            lines.append(f"    {k}_t2_v --> {k}_t3")
+        lines.append(f"    {k}_t2_r --> {k}_t3")
+        lines.append(f"    {k}_t2_g --> {k}_t3")
+        lines.append(f"    {k}_t3 --> {k}_t3_r")
+        lines.append(f"    {k}_t3 --> {k}_t3_g")
+        lines.append("```")
+        lines.append("")
     return "\n".join(lines)
 
 
-def generate_viewer_js() -> str:
-    payload = {
-        "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "config": {
-            "level_max": 9,
-            "exp_to_next_base": EXP_TO_NEXT_BASE,
-            "level_stat_step": LEVEL_STAT_STEP,
-            "sell_level_step": SELL_LEVEL_STEP,
-            "feed_refund_ratio": FEED_REFUND_RATIO,
-            "feed_same_role_mult": FEED_SAME_ROLE_MULT,
-            "awaken_levels": AWAKEN_LEVELS,
-            "awaken_tier_scale": AWAKEN_TIER_SCALE,
-        },
-        "exp_curve": [
-            {
-                "lv": lv,
-                "to_next": to_next,
-                "cum_exp": cum,
-                "stat_mult": round(mult, 4),
-                "milestone": ms,
-            }
-            for lv, to_next, cum, mult, ms in build_exp_table()
-        ],
-        "rarities": RARITIES,
-        "generic_pool": GENERIC_UPGRADES,
-        "classes": CLASS_TREES,
-    }
-    return (
-        "// Auto-generated by tools/generate_upgrade_diagram.py — DO NOT EDIT MANUALLY\n"
-        f"window.UPGRADE_TREE_DATA = {json.dumps(payload, indent=2, ensure_ascii=False)};\n"
-    )
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate Hero Upgrade & Awakening Mermaid diagrams and viewer JS data.")
-    parser.add_argument(
-        "--out",
-        type=str,
-        default="docs/HERO_UPGRADE_TREE.md",
-        help="Output Markdown file path (default: docs/HERO_UPGRADE_TREE.md)",
-    )
-    parser.add_argument(
-        "--js",
-        type=str,
-        default="art/viewer/upgrade-tree-data.js",
-        help="Output viewer JS data file path (default: art/viewer/upgrade-tree-data.js)",
-    )
+    parser = argparse.ArgumentParser(description="Build HERO_UPGRADE_TREE.md and viewer upgrade-tree-data.js from GML upgrade_dump.json")
+    parser.add_argument("--in", dest="in_path", type=str, default="tools/upgrade_dump.json")
+    parser.add_argument("--icons", dest="icons_path", type=str, default="tools/icon-map.json")
+    parser.add_argument("--out", dest="out_md", type=str, default="docs/HERO_UPGRADE_TREE.md")
+    parser.add_argument("--js", dest="out_js", type=str, default="art/viewer/upgrade-tree-data.js")
     args = parser.parse_args()
 
-    out_path = Path(args.out)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(generate_markdown(), encoding="utf-8")
-    print(f"Generated upgrade tree diagrams ({len(CLASS_TREES)} classes): {out_path}")
+    src = Path(args.in_path)
+    if not src.exists():
+        print(f"[ERROR] Missing {src}. Run Runner.exe --dump-upgrades first.")
+        return 1
+    icon_src = Path(args.icons_path)
+    icon_map = json.loads(icon_src.read_text(encoding="utf-8")) if icon_src.exists() else {}
 
-    if args.js:
-        js_path = Path(args.js)
+    raw = json.loads(src.read_text(encoding="utf-8"))
+    data = build_clean_data(raw, icon_map)
+
+    md_path = Path(args.out_md)
+    md_path.parent.mkdir(parents=True, exist_ok=True)
+    md_path.write_text(render_markdown(data), encoding="utf-8")
+    print(f"Generated {md_path} from {src}")
+
+    if args.out_js:
+        js_path = Path(args.out_js)
         js_path.parent.mkdir(parents=True, exist_ok=True)
-        js_path.write_text(generate_viewer_js(), encoding="utf-8")
-        print(f"Generated viewer upgrade data: {js_path}")
+        js_path.write_text(
+            "// Auto-generated from GameMaker upgrade_dump.json + tools/icon-map.json — DO NOT EDIT MANUALLY\n"
+            f"window.UPGRADE_TREE_DATA = {json.dumps(data, indent=2, ensure_ascii=False)};\n",
+            encoding="utf-8",
+        )
+        print(f"Generated {js_path} ({len(data['upgrades'])} real upgrades from GML)")
     return 0
 
 

@@ -71,6 +71,11 @@ def main() -> int:
     if rc != 0:
         return rc
 
+    if Path("tools/test_hero_sim_golden.js").exists():
+        rc = run_step(["node", "tools/test_hero_sim_golden.js"])
+        if rc != 0:
+            return rc
+
     print("[sync] Studio data sync complete.")
     return 0
 
