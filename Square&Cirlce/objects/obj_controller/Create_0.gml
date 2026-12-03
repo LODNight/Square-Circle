@@ -38,10 +38,12 @@ cached_preview_wave = -1;
 cached_preview_text = "";
 rarity_odds_cache = scr_dice_get_rarity_odds();
 
-// Squad, Synergies & Boss Relics
+// Squad, Synergies, Boss Relics & Awakening Modal
 squad = [];
 owned_relics = [];
 relic_choices = [];
+upgrade_hero_idx = -1;
+upgrade_choices = [];
 team_mods = scr_tactics_calc_team_mods(squad, owned_relics, bonus_team_atk_pct);
 
 // 2-step dice roll state (focal highlight)
@@ -137,10 +139,8 @@ show_banner = function(_txt, _col, _dur = 140) {
 };
 
 show_absorb_banner = function(_target_h, _res) {
-    if (_res.ascended) {
-        show_banner(scr_loc("banner_ascended", [global.role_db[_target_h.role].name, scr_hero_get_display_name(_target_h), _res.new_star]), global.ui.brass_dark, 180);
-    } else if (_res.leveled_up) {
-        show_banner(scr_loc("banner_star_up", [scr_hero_get_display_name(_target_h), _res.new_star]), global.ui.brass_dark, 140);
+    if (_res.leveled_up) {
+        show_banner(scr_loc("banner_level_up", [scr_hero_get_display_name(_target_h), _res.new_lv]), global.ui.brass_dark, 140);
     } else {
         show_banner(scr_loc("banner_fed_exp", [_res.gained, scr_hero_get_display_name(_target_h)]), global.ui.emerald, 100);
     }

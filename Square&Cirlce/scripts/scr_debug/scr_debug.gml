@@ -254,6 +254,118 @@ function scr_debug_run_tests(_ctrl) {
     }
     if (_record(_lines, "simultaneous_win_loss_A2", _win_ok, "win checked before loss")) _pass++; else _fail++;
 
+    // --- S3 GOLDEN TESTS (Section 5.9: 15 cases) ---
+
+    // 9. Cumulative EXP Lv 2..9 == [3, 7, 12, 18, 25, 33, 42, 52]
+    var _exp_expected = [3, 7, 12, 18, 25, 33, 42, 52];
+    var _exp_cum = 0;
+    var _exp_ok = true;
+    for (var _elv = 1; _elv <= 8; _elv++) {
+        _exp_cum += scr_hero_exp_to_next(_elv);
+        if (_exp_cum != _exp_expected[_elv - 1]) _exp_ok = false;
+    }
+    if (scr_hero_exp_to_next(9) != 0) _exp_ok = false;
+    if (_record(_lines, "s3_exp_curve_lv2_to_lv9", _exp_ok, "3,7,12,18,25,33,42,52 & Lv9=0")) _pass++; else _fail++;
+
+    // 10. Common Warrior Lv 1 (130/18/8) & Lv 9 no picks (182/25/11)
+    var _cw = scr_hero_create(HERO_ROLE.WARRIOR, HERO_RARITY.COMMON);
+    var _cw1_ok = (_cw.stats.max_hp == 130 && _cw.stats.atk_damage == 18 && _cw.stats.defense == 8);
+    scr_hero_add_exp(_cw, 52);
+    var _cw9_ok = (_cw.lv == 9 && _cw.stats.max_hp == 182 && _cw.stats.atk_damage == 25 && _cw.stats.defense == 11);
+    if (_record(_lines, "s3_common_warrior_lv1_and_lv9", _cw1_ok && _cw9_ok, "Lv1=130/18/8 Lv9=182/25/11")) _pass++; else _fail++;
+
+    // 11. Epic Tank Lv 6 no picks (x2.4375 -> HP 585, DEF 44)
+    var _et = scr_hero_create(HERO_ROLE.TANK, HERO_RARITY.EPIC);
+    scr_hero_add_exp(_et, 25);
+    var _et_ok = (_et.lv == 6 && _et.stats.max_hp == 585 && _et.stats.defense == 44);
+    if (_record(_lines, "s3_epic_tank_lv6_stats", _et_ok, "HP=" + string(_et.stats.max_hp) + " DEF=" + string(_et.stats.defense))) _pass++; else _fail++;
+
+    // 12. Feed Common (absorb 1): +1 diff role, +2 same role; Feed Rare Lv 3 (exp_total 7): 3 + floor(7*0.5) = 6
+    var _f_target_w = scr_hero_create(HERO_ROLE.WARRIOR, HERO_RARITY.COMMON);
+    var _f_target_m = scr_hero_create(HERO_ROLE.MAGE, HERO_RARITY.COMMON);
+    var _f_food_c = scr_hero_create(HERO_ROLE.WARRIOR, HERO_RARITY.COMMON);
+    var _f_food_r = scr_hero_create(HERO_ROLE.ARCHER, HERO_RARITY.RARE);
+    scr_hero_add_exp(_f_food_r, 7);
+    var _fg_diff = scr_hero_get_feed_exp(_f_target_m, _f_food_c);
+    var _fg_same = scr_hero_get_feed_exp(_f_target_w, _f_food_c);
+    var _fg_rare = scr_hero_get_feed_exp(_f_target_w, _f_food_r);
+    var _feed_ok = (_fg_diff == 1 && _fg_same == 2 && _fg_rare == 6);
+    if (_record(_lines, "s3_feed_exp_formulas", _feed_ok, "diff=" + string(_fg_diff) + " same=" + string(_fg_same) + " rareLv3=" + string(_fg_rare))) _pass++; else _fail++;
+
+    // 13. Hero Lv 1 receives 12 EXP -> Lv 4, exp == 0, pending_picks == 1
+    var _h12 = scr_hero_create(HERO_ROLE.WARRIOR, HERO_RARITY.COMMON);
+    scr_hero_add_exp(_h12, 12);
+    var _h12_ok = (_h12.lv == 4 && _h12.exp == 0 && _h12.pending_picks == 1);
+    if (_record(_lines, "s3_lv1_plus_12_exp", _h12_ok, "lv=" + string(_h12.lv) + " exp=" + string(_h12.exp) + " picks=" + string(_h12.pending_picks))) _pass++; else _fail++;
+
+    // 14. Hero Lv 9 rejects Feed (max_level) & Sell prices: Common Lv9=9g, Rare Lv6=18g
+    scr_action_restart(_ctrl, "", 9014);
+    var _lv9_feed_blocked = false;
+    with (_ctrl) {
+        var _hm = scr_hero_create(HERO_ROLE.WARRIOR, HERO_RARITY.COMMON);
+        scr_hero_add_exp(_hm, 52);
+        _hm.pending_picks = 0;
+        array_push(squad, _hm);
+        pending_hero = scr_hero_create(HERO_ROLE.WARRIOR, HERO_RARITY.COMMON);
+        var _fres = scr_action_feed_pending(id, 0);
+        _lv9_feed_blocked = (!_fres.ok && _fres.reason == "max_level");
+    }
+    var _sc9 = scr_hero_get_sell_value(_cw);
+    var _sr6_h = scr_hero_create(HERO_ROLE.ARCHER, HERO_RARITY.RARE);
+    scr_hero_add_exp(_sr6_h, 25);
+    var _sr6 = scr_hero_get_sell_value(_sr6_h);
+    var _sell_ok = (_lv9_feed_blocked && _sc9 == 9 && _sr6 == 18);
+    if (_record(_lines, "s3_max_lv_feed_and_sell_values", _sell_ok, "blocked=" + string(_lv9_feed_blocked) + " com9=" + string(_sc9) + " rar6=" + string(_sr6))) _pass++; else _fail++;
+
+    // 15. Epic Warrior Tier 2 ALWAYS includes Ascend; Mystic Warrior Tier 2 NEVER includes Ascend
+    var _ew = scr_hero_create(HERO_ROLE.WARRIOR, HERO_RARITY.EPIC);
+    var _mw = scr_hero_create(HERO_ROLE.WARRIOR, HERO_RARITY.MYSTIC);
+    random_set_seed(7777);
+    var _ew_opts = scr_upgrade_roll_options(_ew, 2);
+    var _mw_opts = scr_upgrade_roll_options(_mw, 2);
+    var _ew_has_asc = false;
+    var _mw_has_asc = false;
+    for (var _ei = 0; _ei < array_length(_ew_opts); _ei++) {
+        if (_ew_opts[_ei].id == "up_warrior_t2_ascend_knight") _ew_has_asc = true;
+    }
+    for (var _mi = 0; _mi < array_length(_mw_opts); _mi++) {
+        if (string_pos("ascend_", _mw_opts[_mi].special) == 1) _mw_has_asc = true;
+    }
+    if (_record(_lines, "s3_variant_epic_vs_mystic_t2", _ew_has_asc && !_mw_has_asc, "epic_asc=" + string(_ew_has_asc) + " mystic_asc=" + string(_mw_has_asc))) _pass++; else _fail++;
+
+    // 16. Pending Awakening blocks Begin Wave
+    scr_action_restart(_ctrl, "", 9016);
+    var _bw_blocked = false;
+    with (_ctrl) {
+        var _hw = scr_hero_create(HERO_ROLE.WARRIOR, HERO_RARITY.COMMON);
+        scr_hero_add_exp(_hw, 7);
+        array_push(squad, _hw);
+        var _bres = scr_action_begin_wave(id);
+        _bw_blocked = (!_bres.ok && _bres.reason == "pending_awaken");
+    }
+    if (_record(_lines, "s3_pending_awaken_blocks_wave", _bw_blocked, "begin_wave blocked with pending_awaken")) _pass++; else _fail++;
+
+    // 17. Same seed produces identical 3 Awakening options; exhausted pool returns up_fallback_atk
+    var _dh1 = scr_hero_create(HERO_ROLE.MAGE, HERO_RARITY.RARE);
+    random_set_seed(55555);
+    var _o1 = scr_upgrade_roll_options(_dh1, 1);
+    random_set_seed(55555);
+    var _o2 = scr_upgrade_roll_options(_dh1, 1);
+    var _same_opts = (array_length(_o1) == 3 && array_length(_o2) == 3 && _o1[0].id == _o2[0].id && _o1[1].id == _o2[1].id && _o1[2].id == _o2[2].id);
+    // Exhaust all tier 1 options for Mage
+    _dh1.picks = ["up_mage_t1_wide_nova", "up_gen_t1_atk", "up_gen_t1_hp", "up_gen_t1_spd", "up_gen_t1_vamp", "up_gen_t1_mana", "up_gen_t1_def"];
+    var _ofb = scr_upgrade_roll_options(_dh1, 1);
+    var _fb_ok = (array_length(_ofb) == 1 && _ofb[0].id == "up_fallback_atk");
+    if (_record(_lines, "s3_awaken_determinism_and_fallback", _same_opts && _fb_ok, "same_opts=" + string(_same_opts) + " fallback=" + string(_fb_ok))) _pass++; else _fail++;
+
+    // 18. Mage Wide Nova increases Nova radius by exact +20%
+    var _mg = scr_hero_create(HERO_ROLE.MAGE, HERO_RARITY.COMMON);
+    var _rad_before = scr_tactics_get_nova_radius(_mg);
+    scr_hero_pick_upgrade(_mg, "up_mage_t1_wide_nova");
+    var _rad_after = scr_tactics_get_nova_radius(_mg);
+    var _nova_ok = (_rad_after == round(_rad_before * 1.20) && _rad_after > _rad_before);
+    if (_record(_lines, "s3_mage_wide_nova_radius", _nova_ok, "before=" + string(_rad_before) + " after=" + string(_rad_after))) _pass++; else _fail++;
+
     // Restore clean run state
     scr_action_restart(_ctrl, "", -1);
 

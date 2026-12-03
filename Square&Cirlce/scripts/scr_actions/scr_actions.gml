@@ -231,6 +231,10 @@ function scr_action_feed_pending(_ctrl, _idx) {
         }
 
         var _target_h = squad[_idx];
+        if (_target_h.lv >= global.cfg.level_max) {
+            show_banner(scr_loc("banner_max_level"), global.ui.wax, 110);
+            return { ok: false, reason: "max_level" };
+        }
         var _res = scr_hero_absorb(_target_h, pending_hero);
         scr_telemetry_record_action(telemetry, "feed");
 
@@ -242,6 +246,9 @@ function scr_action_feed_pending(_ctrl, _idx) {
 
         respawn_squad();
         show_absorb_banner(_target_h, _res);
+        if (_target_h.pending_picks > 0) {
+            scr_action_open_upgrade_modal(id, _idx);
+        }
         return { ok: true, reason: "ok" };
     }
     return { ok: false, reason: "no_controller" };
@@ -262,6 +269,10 @@ function scr_action_feed_squad(_ctrl, _src_idx, _dst_idx) {
 
         var _food_h = squad[_src_idx];
         var _target_h = squad[_dst_idx];
+        if (_target_h.lv >= global.cfg.level_max) {
+            show_banner(scr_loc("banner_max_level"), global.ui.wax, 110);
+            return { ok: false, reason: "max_level" };
+        }
         var _res = scr_hero_absorb(_target_h, _food_h);
         scr_telemetry_record_action(telemetry, "feed");
 
@@ -270,12 +281,16 @@ function scr_action_feed_squad(_ctrl, _src_idx, _dst_idx) {
         }
         array_delete(squad, _src_idx, 1);
 
-        selected_hero_idx = (_dst_idx > _src_idx) ? (_dst_idx - 1) : _dst_idx;
+        var _new_dst = (_dst_idx > _src_idx) ? (_dst_idx - 1) : _dst_idx;
+        selected_hero_idx = _new_dst;
         prep_mode = PREP_MODE.NORMAL;
         feed_source_idx = -1;
 
         respawn_squad();
         show_absorb_banner(_target_h, _res);
+        if (_target_h.pending_picks > 0) {
+            scr_action_open_upgrade_modal(id, _new_dst);
+        }
         return { ok: true, reason: "ok" };
     }
     return { ok: false, reason: "no_controller" };
@@ -344,6 +359,83 @@ function scr_action_sell_pending(_ctrl) {
     return { ok: false, reason: "no_controller" };
 }
 
+/// @desc Return index of first squad hero with pending Awakening picks, or -1
+function scr_action_has_pending_awaken(_ctrl) {
+    with (_ctrl) {
+        for (var i = 0; i < array_length(squad); i++) {
+            if (squad[i].pending_picks > 0) return i;
+        }
+    }
+    return -1;
+}
+
+/// @desc Open UPGRADE_CHOICE modal for squad[_hero_idx]
+function scr_action_open_upgrade_modal(_ctrl, _hero_idx) {
+    with (_ctrl) {
+        if (_hero_idx < 0 || _hero_idx >= array_length(squad)) {
+            return { ok: false, reason: "invalid_index" };
+        }
+        var _h = squad[_hero_idx];
+        if (_h.pending_picks <= 0) {
+            return { ok: false, reason: "no_pending_picks" };
+        }
+        upgrade_hero_idx = _hero_idx;
+        upgrade_choices = scr_upgrade_roll_options(_h);
+        var _ids = [];
+        for (var i = 0; i < array_length(upgrade_choices); i++) {
+            array_push(_ids, upgrade_choices[i].id);
+        }
+        scr_telemetry_record_awaken_offered(telemetry, _ids);
+        scr_flow_set_state(GAME_STATE.UPGRADE_CHOICE);
+        return { ok: true, reason: "ok" };
+    }
+    return { ok: false, reason: "no_controller" };
+}
+
+/// @desc Pick Awakening upgrade at _choice_idx for current upgrade_hero_idx
+function scr_action_pick_upgrade(_ctrl, _choice_idx) {
+    with (_ctrl) {
+        if (global.game_state != GAME_STATE.UPGRADE_CHOICE) {
+            return { ok: false, reason: "not_in_upgrade_choice" };
+        }
+        if (upgrade_hero_idx < 0 || upgrade_hero_idx >= array_length(squad)) {
+            upgrade_choices = [];
+            scr_flow_set_state(GAME_STATE.PREP);
+            return { ok: false, reason: "invalid_hero" };
+        }
+        if (_choice_idx < 0 || _choice_idx >= array_length(upgrade_choices)) {
+            return { ok: false, reason: "invalid_choice" };
+        }
+
+        var _h = squad[upgrade_hero_idx];
+        var _u = upgrade_choices[_choice_idx];
+        var _res = scr_hero_pick_upgrade(_h, _u.id);
+        if (!_res.ok) return _res;
+
+        scr_telemetry_record_awaken_picked(telemetry, _u.id);
+        upgrade_choices = [];
+        respawn_squad();
+
+        var _uname = scr_loc(_u.name_key);
+        if (_res.ascended) {
+            show_banner(scr_loc("banner_ascended", [global.role_db[_h.role].name, scr_hero_get_display_name(_h), _h.lv]), global.ui.brass_dark, 180);
+        } else {
+            show_banner(scr_loc("upgrade_claimed_banner", [scr_hero_get_display_name(_h), _uname]), global.ui.brass_dark, 150);
+        }
+
+        // If hero or another hero still has queued Awakening picks, open next immediately
+        var _next_idx = scr_action_has_pending_awaken(id);
+        if (_next_idx >= 0) {
+            scr_action_open_upgrade_modal(id, _next_idx);
+        } else {
+            upgrade_hero_idx = -1;
+            scr_flow_set_state(GAME_STATE.PREP);
+        }
+        return { ok: true, reason: "ok" };
+    }
+    return { ok: false, reason: "no_controller" };
+}
+
 /// @desc Lock preparation and launch COMBAT for the current wave
 function scr_action_begin_wave(_ctrl) {
     with (_ctrl) {
@@ -356,6 +448,10 @@ function scr_action_begin_wave(_ctrl) {
         if (pending_hero != undefined) {
             show_banner(scr_loc("banner_resolve_before_battle"), global.ui.wax, 110);
             return { ok: false, reason: "pending_hero_active" };
+        }
+        if (scr_action_has_pending_awaken(id) >= 0) {
+            show_banner(scr_loc("banner_awaken_pending"), global.ui.wax, 120);
+            return { ok: false, reason: "pending_awaken" };
         }
         if (array_length(squad) <= 0) {
             show_banner(scr_loc("banner_need_hero"), global.ui.wax, 110);
@@ -478,6 +574,8 @@ function scr_action_restart(_ctrl, _outcome = "", _seed = -1) {
         squad = [];
         owned_relics = [];
         relic_choices = [];
+        upgrade_hero_idx = -1;
+        upgrade_choices = [];
         recalc_team_mods();
 
         is_rolling = false;

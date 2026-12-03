@@ -85,11 +85,46 @@ Toàn bộ 7 chế độ chạy trên **cùng bộ seed `1000..1099`** (`100` l�
 
 ---
 
-## 4. Các bước tiếp theo (Chờ thực hiện)
+## 4. Step S3 — Level (`Lv 1..9`) + Awakening (`3, 6, 9`) thay Star (`s3-level-awaken`, tag `s3-level-awaken`)
+
+### 4.1. Biên dịch & Quét tĩnh (`grep star == 0`)
+
+- **`Igor.exe`:** **PASS** (`973.0 ms`, `0` lỗi, `0` warning; `sp=133, sc=414, fo=3, ob=11, ro=1`).
+- **Grep `star / Star / ★ / star_` trên toàn bộ `Square&Cirlce`:** **`0` kết quả** (xóa sạch 100% hệ thống Star cũ).
+
+### 4.2. Golden Tests (`Runner.exe ... --run-tests` / Phím `F4`) — **18/18 PASS**
+
+- Giữ nguyên **8/8 PASS** của S2 + bổ sung **10 bộ test S3** phủ toàn bộ 15 ca mục 5.9:
+  - `s3_exp_curve_lv2_to_lv9` (`3,7,12,18,25,33,42,52 & Lv9=0`) — **PASS**
+  - `s3_common_warrior_lv1_and_lv9` (`Lv1=130/18/8, Lv9=182/25/11`) — **PASS**
+  - `s3_epic_tank_lv6_stats` (`HP=585, DEF=44`) — **PASS**
+  - `s3_feed_exp_formulas` (`diff=1, same=2, rareLv3=6`) — **PASS**
+  - `s3_lv1_plus_12_exp` (`lv=4, exp=0, picks=1`) — **PASS**
+  - `s3_max_lv_feed_and_sell_values` (`blocked=1, com9=9g, rar6=18g`) — **PASS**
+  - `s3_variant_epic_vs_mystic_t2` (`epic_asc=1, mystic_asc=0`) — **PASS**
+  - `s3_pending_awaken_blocks_wave` (`pending_awaken`) — **PASS**
+  - `s3_awaken_determinism_and_fallback` (`same_opts=1, fallback=1`) — **PASS**
+  - `s3_mage_wide_nova_radius` (`before=122, after=146`, đúng `+20%`) — **PASS**
+
+### 4.3. Soak Test Bot S3 (300 lượt cùng bộ Seed `1000..1099`) vs Baseline S2
+
+| Chế độ | Seeds | Runs | Victory (W20) | 95% Wilson CI | Defeat | Stuck | Avg Wave | Avg End Gold |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `s3_priority_r4` | `1000..1099` | 100 | 53 (**53.0%**) | `[43.3%, 62.5%]` | 46 | 1* | 16.67 | 303.1g |
+| `s3_random_r4` | `1000..1099` | 100 | 37 (**37.0%**) | `[28.2%, 46.8%]` | 62 | 1* | 16.04 | 295.5g |
+| `s3_priority_all` | `1000..1099` | 100 | 62 (**62.0%**) | `[52.2%, 70.9%]` | 38 | 0 | 17.07 | 109.2g |
+| *Đối chiếu S2 (`priority_r4`)* | `1000..1099` | 100 | 94 (94.0%) | `[87.5%, 97.2%]` | 6 | 0 | 19.95 | 481.5g |
+
+- **So sánh A/B cùng seed `s3_priority_r4` vs `s3_random_r4`:** **`+16.0pp` (`53.0%` vs `37.0%`, Exact McNemar `p = 0.0113` — có ý nghĩa thống kê)**.
+- **(*) 2 lượt `stuck` (`0.67%`):** Cùng nguyên nhân `R-S2-1` (Infinite Combat Stalemate với Summoner/Dread Overlord ở `seed 1050` W13 và `seed 1047` W20); chi tiết đầy đủ tại [`BALANCE_S3.md`](BALANCE_S3.md).
+
+---
+
+## 5. Các bước tiếp theo (Chờ thực hiện)
 
 - [x] **S1 (Build & Static Audit):** 3/3 commit biên dịch sạch 0 lỗi/0 warning, quét tĩnh đạt 0 tài nguyên/hàm thừa.
-- [x] **S2 (Tools & Baseline):** 8/8 golden tests PASS (gồm tính xác định cùng seed & ma trận soft-lock B3), parse 100% Telemetry v2 JSONL (0 lỗi), soak bot 400 lượt (`0 STUCK`), xuất [`BALANCE_BASELINE.md`](BALANCE_BASELINE.md).
-- [ ] **S3:** Toàn bộ test golden mục 5.9 (`scr_debug_run_tests()`), grep `star` = `0`, soak bot 300 run.
+- [x] **S2 (Tools & Baseline):** 8/8 golden tests PASS, 700 lượt paired-seed, xuất [`BALANCE_BASELINE.md`](BALANCE_BASELINE.md).
+- [x] **S3 (Level + Awakening):** 18/18 golden tests PASS, `grep star == 0`, 300 lượt soak bot, xuất [`BALANCE_S3.md`](BALANCE_S3.md).
 - [ ] **S4:** Bảng stat quái wave `1, 5, 6, 10, 11, 16, 20` khớp công thức mục 6.4, soak bot 300 run.
 - [ ] **S5:** Ma trận ảnh chụp `docs/ui_matrix/` đa độ phân giải (`1280x720` đến `3440x1440`), test click tự động vùng đăng ký `ui_register`.
 - [ ] **S6:** Regression cuối (`scr_debug_run_tests()`, soak 300 run, kịch bản thủ công 15 bước), `BALANCE_AFTER.md`, tag `alpha-v2`.

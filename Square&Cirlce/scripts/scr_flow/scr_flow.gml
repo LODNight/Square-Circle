@@ -2,7 +2,9 @@
 function scr_flow_can_transition(_from, _to) {
     switch (_from) {
         case GAME_STATE.PREP:
-            return (_to == GAME_STATE.PREP || _to == GAME_STATE.COMBAT);
+            return (_to == GAME_STATE.PREP || _to == GAME_STATE.COMBAT || _to == GAME_STATE.UPGRADE_CHOICE);
+        case GAME_STATE.UPGRADE_CHOICE:
+            return (_to == GAME_STATE.PREP || _to == GAME_STATE.UPGRADE_CHOICE);
         case GAME_STATE.COMBAT:
             return (_to == GAME_STATE.PREP || _to == GAME_STATE.RELIC_CHOICE || _to == GAME_STATE.VICTORY || _to == GAME_STATE.GAME_OVER);
         case GAME_STATE.RELIC_CHOICE:

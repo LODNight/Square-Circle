@@ -108,9 +108,17 @@ function scr_projectile_step() {
         if (instance_exists(target) && target.hp > 0 && target.state != UNIT_STATE.DIE) {
             if (is_heal) {
                 scr_heal_target(owner, target, heal_amount);
+                if (variable_instance_exists(id, "ally_shield_pct") && ally_shield_pct > 0) {
+                    var _ash = round(target.max_hp * ally_shield_pct);
+                    target.max_shield = max(target.max_shield, _ash);
+                    target.shield = min(target.max_shield, target.shield + _ash);
+                }
                 scr_spawn_vfx(tx, ty, "heal", global.ui.heal_green, 30, 1, 16);
             } else if (instance_exists(owner) || is_struct(atk_snap)) {
                 scr_deal_damage(owner, target, dmg_mult, allow_aoe, armor_pierce, force_crit, ignore_dodge, true, atk_snap);
+                if (variable_instance_exists(id, "apply_mark") && apply_mark && instance_exists(target) && target.hp > 0) {
+                    target.mark_timer = max(target.mark_timer, 180);
+                }
                 var _fx_type = (proj_type == "orb") ? "arcane" : "impact";
                 scr_spawn_vfx(tx, ty, _fx_type, proj_col, 28, 1, 14);
             }
@@ -174,11 +182,20 @@ function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true,
         }
     }
 
-    // 3. Diminishing-returns armor mitigation with optional armor pierce
+    // 3. Diminishing-returns armor mitigation with optional armor pierce & Provoke DEF bonus
     var _k = variable_global_exists("cfg") ? global.cfg.defense_k : 100;
-    var _eff_def = max(0, _target.defense * (1 - clamp(_armor_pierce, 0, 1)));
+    var _ap_bonus = (_has_live && variable_instance_exists(_attacker, "armor_pierce_bonus")) ? _attacker.armor_pierce_bonus : 0;
+    var _tot_pierce = clamp(_armor_pierce + _ap_bonus, 0, 1);
+    var _t_def = _target.defense;
+    if (variable_instance_exists(_target, "taunt_buff_timer") && _target.taunt_buff_timer > 0 && variable_instance_exists(_target, "taunt_def_bonus")) {
+        _t_def += _target.taunt_def_bonus;
+    }
+    var _eff_def = max(0, _t_def * (1 - _tot_pierce));
     var _mit = _k / (_k + _eff_def);
     var _base_dmg = (_atk_val * _dmg_mult) * _mit;
+    if (variable_instance_exists(_target, "mark_timer") && _target.mark_timer > 0) {
+        _base_dmg *= 1.20;
+    }
     var _variance = random_range(0.9, 1.1);
     var _final_dmg = max(1, round(_base_dmg * _variance));
 
@@ -224,8 +241,9 @@ function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true,
         _target.mana = min(_target.max_mana, _target.mana + _mana_hurt * _target.mana_gain_mult);
     }
 
-    // 6. Shield reflect (e.g., Heavy Armor Variant)
-    if (_allow_reflect && _had_shield && _target.reflect_ratio > 0 && _has_live && _attacker.hp > 0) {
+    // 6. Shield / Retaliation reflect (Heavy Armor Variant or Retaliation Awakening)
+    var _can_reflect = _had_shield || (variable_instance_exists(_target, "retaliation_always") && _target.retaliation_always);
+    if (_allow_reflect && _can_reflect && _target.reflect_ratio > 0 && _has_live && _attacker.hp > 0) {
         var _ref_dmg = max(1, round(_final_dmg * _target.reflect_ratio));
         if (_attacker.shield > 0) {
             var _ra = min(_attacker.shield, _ref_dmg);
@@ -236,10 +254,20 @@ function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true,
         scr_spawn_damage_text(_attacker.x, _attacker.y, _ref_dmg, "-", make_color_rgb(184, 212, 232));
     }
 
-    // 7. Lifesteal for living attacker
-    if (_has_live && _attacker.hp > 0 && variable_instance_exists(_attacker, "lifesteal") && _attacker.lifesteal > 0 && _final_dmg > 0) {
-        var _ls = max(1, round(_final_dmg * _attacker.lifesteal));
-        _attacker.hp = min(_attacker.max_hp, _attacker.hp + _ls);
+    // 7. Lifesteal & On-Kill Awakening effects (e.g., Reaper) for living attacker
+    if (_has_live && _attacker.hp > 0) {
+        if (variable_instance_exists(_attacker, "lifesteal") && _attacker.lifesteal > 0 && _final_dmg > 0) {
+            var _ls = max(1, round(_final_dmg * _attacker.lifesteal));
+            _attacker.hp = min(_attacker.max_hp, _attacker.hp + _ls);
+        }
+        if (_was_alive && _target.hp <= 0) {
+            if (variable_instance_exists(_attacker, "mana_on_kill_bonus") && _attacker.mana_on_kill_bonus > 0) {
+                _attacker.mana = min(_attacker.max_mana, _attacker.mana + _attacker.mana_on_kill_bonus);
+            }
+            if (variable_instance_exists(_attacker, "heal_on_kill_bonus") && _attacker.heal_on_kill_bonus > 0) {
+                scr_heal_target(_attacker, _attacker, _attacker.max_hp * _attacker.heal_on_kill_bonus);
+            }
+        }
     }
 
     // 8. Optional AoE splash against attacker's target_type

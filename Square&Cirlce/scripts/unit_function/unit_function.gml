@@ -108,6 +108,23 @@ function scr_unit_control_states() {
     }
     if (slow_timer > 0) slow_timer--;
     if (haste_timer > 0) haste_timer--;
+    if (mark_timer > 0) mark_timer--;
+    if (taunt_buff_timer > 0) taunt_buff_timer--;
+    if (twin_cleave_timer > 0) {
+        twin_cleave_timer--;
+        if (twin_cleave_timer == 0 && hp > 0 && state != UNIT_STATE.DIE) {
+            var _tcx = x;
+            var _tcy = y;
+            var _tcrad = twin_cleave_rad;
+            var _tcmult = twin_cleave_mult;
+            scr_spawn_vfx(_tcx, _tcy - 20, "slash", global.ui.wax, _tcrad, 1, 14);
+            with (target_type) {
+                if (state != UNIT_STATE.DIE && hp > 0 && point_distance(x, y, _tcx, _tcy) <= _tcrad) {
+                    scr_deal_damage(other.id, id, _tcmult, false);
+                }
+            }
+        }
+    }
     if (burn_timer > 0) {
         burn_timer--;
         burn_tick--;

@@ -89,8 +89,12 @@ function scr_bot_step_prep_chaos(_ctrl) {
         if (pending_hero != undefined) {
             var _opts = [];
             var _sq_len = array_length(squad);
+            var _non_max = [];
+            for (var nm = 0; nm < _sq_len; nm++) {
+                if (squad[nm].lv < global.cfg.level_max) array_push(_non_max, nm);
+            }
             if (_sq_len < get_squad_cap()) array_push(_opts, "place");
-            if (_sq_len > 0) array_push(_opts, "feed");
+            if (array_length(_non_max) > 0) array_push(_opts, "feed");
             if (!pending_from_swap && _sq_len > 0) array_push(_opts, "swap");
             if (can_sell_pending_hero()) array_push(_opts, "sell");
 
@@ -100,7 +104,7 @@ function scr_bot_step_prep_chaos(_ctrl) {
                     scr_action_place(id);
                     return;
                 } else if (_pick_act == "feed") {
-                    scr_action_feed_pending(id, scr_bot_irandom(_sq_len - 1));
+                    scr_action_feed_pending(id, _non_max[scr_bot_irandom(array_length(_non_max) - 1)]);
                     return;
                 } else if (_pick_act == "swap") {
                     scr_action_swap(id, scr_bot_irandom(_sq_len - 1));
@@ -113,8 +117,10 @@ function scr_bot_step_prep_chaos(_ctrl) {
             // Fallback if chosen action couldn't execute
             if (_sq_len < get_squad_cap()) {
                 scr_action_place(id);
+            } else if (array_length(_non_max) > 0) {
+                scr_action_feed_pending(id, _non_max[0]);
             } else if (_sq_len > 0) {
-                scr_action_feed_pending(id, 0);
+                scr_action_swap(id, 0);
             }
             return;
         }
@@ -156,13 +162,13 @@ function scr_bot_step_prep(_ctrl) {
                 return;
             }
 
-            // 2. Feed into highest-rarity/highest-star same-role hero on board
+            // 2. Feed into highest-rarity/highest-level non-max same-role hero on board
             var _best_same = -1;
             var _best_score = -1;
             for (var i = 0; i < array_length(squad); i++) {
                 var _sh = squad[i];
-                if (_sh.role == pending_hero.role) {
-                    var _sc = _sh.rarity * 100 + _sh.star * 10 + _sh.exp;
+                if (_sh.role == pending_hero.role && _sh.lv < global.cfg.level_max) {
+                    var _sc = _sh.rarity * 100 + _sh.lv * 10 + _sh.exp;
                     if (_sc > _best_score) {
                         _best_score = _sc;
                         _best_same = i;
@@ -180,7 +186,7 @@ function scr_bot_step_prep(_ctrl) {
                 var _weak_score = 999999;
                 for (var j = 0; j < array_length(squad); j++) {
                     var _wh = squad[j];
-                    var _wsc = _wh.rarity * 100 + _wh.star * 10;
+                    var _wsc = _wh.rarity * 100 + _wh.lv * 10;
                     if (_wsc < _weak_score) {
                         _weak_score = _wsc;
                         _weak_idx = j;
@@ -192,10 +198,16 @@ function scr_bot_step_prep(_ctrl) {
                 }
             }
 
-            // 4. Otherwise sell pending hero (or feed to squad[0] if selling is blocked)
+            // 4. Otherwise sell pending hero (or feed to first non-max hero if selling is blocked)
             var _sres = scr_action_sell_pending(id);
             if (!_sres.ok && array_length(squad) > 0) {
-                scr_action_feed_pending(id, 0);
+                for (var f = 0; f < array_length(squad); f++) {
+                    if (squad[f].lv < global.cfg.level_max) {
+                        scr_action_feed_pending(id, f);
+                        return;
+                    }
+                }
+                scr_action_swap(id, 0);
             }
             return;
         }
@@ -210,6 +222,41 @@ function scr_bot_step_prep(_ctrl) {
 
         // 6. Begin Wave once actions are complete
         scr_action_begin_wave(id);
+    }
+}
+
+/// @desc Pick an Awakening upgrade according to bot mode ("priority" vs "random"/"chaos")
+function scr_bot_step_upgrade(_ctrl) {
+    with (_ctrl) {
+        var _cnt = array_length(upgrade_choices);
+        if (_cnt <= 0) {
+            scr_flow_set_state(GAME_STATE.PREP);
+            return;
+        }
+        var _pick = 0;
+        if (global.bot.mode == "random" || global.bot.mode == "chaos") {
+            _pick = scr_bot_irandom(_cnt - 1);
+        } else {
+            // Priority: Ascend > Role-specific > Generic ATK > SPD > HP > Mana > Vamp > DEF
+            var _best_score = -999;
+            for (var i = 0; i < _cnt; i++) {
+                var _u = upgrade_choices[i];
+                var _sc = 10;
+                if (string_pos("ascend_", _u.special) == 1) _sc = 100;
+                else if (_u.role != "generic") _sc = 80;
+                else if (string_pos("_atk", _u.id) > 0) _sc = 60;
+                else if (string_pos("_spd", _u.id) > 0) _sc = 55;
+                else if (string_pos("_hp", _u.id) > 0) _sc = 50;
+                else if (string_pos("_mana", _u.id) > 0) _sc = 45;
+                else if (string_pos("_vamp", _u.id) > 0) _sc = 40;
+                else if (string_pos("_def", _u.id) > 0) _sc = 35;
+                if (_sc > _best_score) {
+                    _best_score = _sc;
+                    _pick = i;
+                }
+            }
+        }
+        scr_action_pick_upgrade(id, _pick);
     }
 }
 
@@ -309,6 +356,10 @@ function scr_bot_step(_ctrl) {
                 with (_ctrl) {
                     step_combat_tick();
                 }
+                break;
+
+            case GAME_STATE.UPGRADE_CHOICE:
+                scr_bot_step_upgrade(_ctrl);
                 break;
 
             case GAME_STATE.RELIC_CHOICE:

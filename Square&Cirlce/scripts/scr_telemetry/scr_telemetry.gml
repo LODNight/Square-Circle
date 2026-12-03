@@ -2,7 +2,7 @@
 function scr_telemetry_new_run(_seed = 0) {
     return {
         schema_version: 2,
-        build: "alpha-s2",
+        build: "alpha-s3",
         seed: _seed,
         run_id: string(date_current_datetime()) + "_" + string(scr_cosmetic_irandom_range(1000, 9999)),
         start_time_ms: current_time,
@@ -80,6 +80,20 @@ function scr_telemetry_record_relic(_tel, _relic_id) {
     array_push(_tel.relics_picked, _relic_id);
 }
 
+/// @desc Record Awakening upgrade IDs offered in a modal
+function scr_telemetry_record_awaken_offered(_tel, _ids) {
+    if (!is_struct(_tel) || !is_array(_ids)) return;
+    for (var i = 0; i < array_length(_ids); i++) {
+        array_push(_tel.awaken_offered, _ids[i]);
+    }
+}
+
+/// @desc Record Awakening upgrade ID picked by player or bot
+function scr_telemetry_record_awaken_picked(_tel, _upgrade_id) {
+    if (!is_struct(_tel)) return;
+    array_push(_tel.awaken_picked, _upgrade_id);
+}
+
 /// @desc Build a compact snapshot array of the current squad for telemetry v2
 function scr_telemetry_snapshot_squad(_squad) {
     var _snap = [];
@@ -90,7 +104,6 @@ function scr_telemetry_snapshot_squad(_squad) {
                 uid: _h.uid,
                 role: _h.role,
                 rarity: _h.rarity,
-                star: variable_struct_exists(_h, "star") ? _h.star : 1,
                 lv: variable_struct_exists(_h, "lv") ? _h.lv : 1,
                 picks: variable_struct_exists(_h, "picks") ? _h.picks : [],
                 variant: variable_struct_exists(_h, "variant") ? _h.variant : ""

@@ -43,6 +43,25 @@ if ((global.game_state == GAME_STATE.PREP || global.game_state == GAME_STATE.COM
     }
 }
 
+// 2B. UPGRADE CHOICE State (Awakening Modal)
+if (global.game_state == GAME_STATE.UPGRADE_CHOICE) {
+    if (keyboard_check_pressed(ord("1"))) { scr_action_pick_upgrade(id, 0); exit; }
+    if (keyboard_check_pressed(ord("2"))) { scr_action_pick_upgrade(id, 1); exit; }
+    if (keyboard_check_pressed(ord("3"))) { scr_action_pick_upgrade(id, 2); exit; }
+
+    if (_lmb_pressed) {
+        var _ucard_x1 = [208, 533, 858];
+        for (var _uci = 0; _uci < min(3, array_length(upgrade_choices)); _uci++) {
+            var _ux1 = _ucard_x1[_uci];
+            if (point_in_rectangle(_mx, _my, _ux1, 230, _ux1 + 300, 500)) {
+                scr_action_pick_upgrade(id, _uci);
+                exit;
+            }
+        }
+    }
+    exit;
+}
+
 // 2. RELIC CHOICE State (Boss Wave Reward)
 if (global.game_state == GAME_STATE.RELIC_CHOICE) {
     if (keyboard_check_pressed(ord("1"))) { claim_relic(0); exit; }

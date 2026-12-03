@@ -9,6 +9,7 @@ enum GAME_STATE {
     PREP,
     COMBAT,
     RELIC_CHOICE,
+    UPGRADE_CHOICE,
     VICTORY,
     GAME_OVER
 }

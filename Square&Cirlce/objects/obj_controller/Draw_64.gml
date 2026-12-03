@@ -323,8 +323,8 @@ if (pending_hero != undefined) {
     draw_set_halign(fa_left);
     draw_set_valign(fa_middle);
     draw_set_color(global.ui.ink);
-    var _p_star_str = (pending_hero.star > 1) ? (" " + string_repeat("*", pending_hero.star)) : "";
-    draw_text(594, 566, scr_hero_get_display_name(pending_hero) + _p_star_str);
+    var _p_lv_str = " Lv " + string(pending_hero.lv);
+    draw_text(594, 566, scr_hero_get_display_name(pending_hero) + _p_lv_str);
     draw_set_halign(fa_right);
     draw_set_color(_prar.color);
     draw_text(946, 566, _prar.name);
@@ -387,7 +387,7 @@ if (pending_hero != undefined) {
     draw_set_halign(fa_left);
     draw_set_valign(fa_middle);
     draw_set_color(global.ui.ink);
-    draw_text(594, 566, scr_hero_get_display_name(_sh) + " " + string_repeat("*", _sh.star));
+    draw_text(594, 566, scr_hero_get_display_name(_sh) + " Lv " + string(_sh.lv) + "/" + string(global.cfg.level_max));
     draw_set_halign(fa_right);
     draw_set_color(_srar.color);
     draw_text(946, 566, _srar.name);
@@ -483,7 +483,7 @@ if (_is_prep && pending_hero != undefined && selected_hero_idx >= 0 && selected_
     draw_set_halign(fa_left);
     draw_set_valign(fa_middle);
     draw_set_color(global.ui.ink);
-    draw_text(982, 228, scr_loc("inspector_on_board") + ": " + scr_hero_get_display_name(_bh) + " " + string_repeat("*", _bh.star));
+    draw_text(982, 228, scr_loc("inspector_on_board") + ": " + scr_hero_get_display_name(_bh) + " Lv " + string(_bh.lv));
     draw_set_font(fnt_caption);
     draw_set_halign(fa_right);
     draw_set_color(_brar.color);
@@ -513,8 +513,9 @@ if (_is_prep && pending_hero != undefined && selected_hero_idx >= 0 && selected_
     draw_set_color(global.ui.ink_muted);
     draw_text_ext(1064, 326, _bsk_d, 15, 264);
 
-    // Star EXP bar
-    var _b_exp_pct = (_bh.exp_next > 0) ? clamp((_bh.exp / _bh.exp_next) * 100, 0, 100) : 0;
+    // Level EXP bar
+    var _b_is_max = (_bh.lv >= global.cfg.level_max);
+    var _b_exp_pct = _b_is_max ? 100 : ((_bh.exp_next > 0) ? clamp((_bh.exp / _bh.exp_next) * 100, 0, 100) : 0);
     draw_set_color(global.ui.parchment_dark);
     draw_rectangle(980, 380, 1328, 402, false);
     if (_b_exp_pct > 0) {
@@ -528,16 +529,20 @@ if (_is_prep && pending_hero != undefined && selected_hero_idx >= 0 && selected_
     draw_set_halign(fa_center);
     draw_set_valign(fa_middle);
     draw_set_color(global.ui.ink);
-    draw_text(1154, 391, scr_loc("card_star_exp", [_bh.exp, _bh.exp_next]));
+    var _exp_lbl = _b_is_max
+        ? scr_loc("card_level_max", [_bh.lv, global.cfg.level_max])
+        : scr_loc("card_level_exp", [_bh.lv, global.cfg.level_max, _bh.exp, _bh.exp_next]);
+    draw_text(1154, 391, _exp_lbl);
 
     // 3 direct actions: Swap | Feed +X | Sell +Xg
     var _h_iswap = point_in_rectangle(_mx, _my, 980, 412, 1084, 448);
-    var _h_ifeed = point_in_rectangle(_mx, _my, 1092, 412, 1214, 448);
+    var _can_ifeed = !_b_is_max;
+    var _h_ifeed = (_can_ifeed && point_in_rectangle(_mx, _my, 1092, 412, 1214, 448));
     var _can_isell = can_sell_squad_hero(selected_hero_idx);
     var _h_isell = (_can_isell && point_in_rectangle(_mx, _my, 1222, 412, 1328, 448));
 
     scr_ui_draw_wood_button(980, 412, 1084, 448, scr_loc("inspector_swap"), true, _h_iswap, global.ui.brass);
-    scr_ui_draw_wood_button(1092, 412, 1214, 448, scr_loc("inspector_feed_exp", [_feed_gain]), true, _h_ifeed, global.ui.emerald);
+    scr_ui_draw_wood_button(1092, 412, 1214, 448, _can_ifeed ? scr_loc("inspector_feed_exp", [_feed_gain]) : "MAX", _can_ifeed, _h_ifeed, global.ui.emerald);
     scr_ui_draw_wood_button(1222, 412, 1328, 448, scr_loc("card_sell", [_b_sell]), _can_isell, _h_isell, global.ui.wax);
 }
 
@@ -620,9 +625,55 @@ if (_syn_hover) {
 }
 
 // =========================================================
-// 8. RELIC CHOICE, VICTORY & GAME OVER MODALS
+// 8. AWAKENING, RELIC CHOICE, VICTORY & GAME OVER MODALS
 // =========================================================
-if (global.game_state == GAME_STATE.RELIC_CHOICE) {
+if (global.game_state == GAME_STATE.UPGRADE_CHOICE && upgrade_hero_idx >= 0 && upgrade_hero_idx < array_length(squad)) {
+    var _uh = squad[upgrade_hero_idx];
+    draw_set_alpha(0.70);
+    draw_set_color(global.ui.walnut_dark);
+    draw_rectangle(0, 0, 1366, 768, false);
+    draw_set_alpha(1);
+
+    scr_ui_draw_parchment_card(310, 128, 1056, 206, global.ui.brass, 0);
+    draw_set_font(fnt_title);
+    draw_set_halign(fa_center);
+    draw_set_valign(fa_middle);
+    draw_set_color(global.ui.brass_dark);
+    draw_text(683, 154, scr_loc("upgrade_modal_title", [scr_hero_get_display_name(_uh), _uh.lv]));
+    draw_set_font(fnt_caption);
+    draw_set_color(global.ui.ink_muted);
+    draw_text(683, 184, scr_loc("upgrade_modal_sub"));
+
+    var _ucard_x1 = [208, 533, 858];
+    for (var _uci = 0; _uci < min(3, array_length(upgrade_choices)); _uci++) {
+        var _uc = upgrade_choices[_uci];
+        var _ux1 = _ucard_x1[_uci];
+        var _ux2 = _ux1 + 300;
+        var _uhov = point_in_rectangle(_mx, _my, _ux1, 230, _ux2, 500);
+        var _ucol = (string_pos("ascend_", _uc.special) == 1) ? global.ui.brass : ((_uc.role != "generic") ? global.ui.emerald : global.ui.brass_dark);
+
+        scr_ui_draw_parchment_card(_ux1, 230, _ux2, 500, _uhov ? global.ui.brass : _ucol, 54);
+
+        draw_set_font(fnt_title);
+        draw_set_halign(fa_center);
+        draw_set_valign(fa_middle);
+        draw_set_color(global.ui.ink);
+        draw_text((_ux1 + _ux2) * 0.5, 257, scr_loc(_uc.name_key));
+
+        draw_set_font(fnt_caption);
+        draw_set_color(global.ui.brass_dark);
+        draw_text(_ux2 - 20, 257, "[" + string(_uci + 1) + "]");
+
+        var _udesc = (_uc.desc_val > 0) ? scr_loc(_uc.desc_key, [_uc.desc_val]) : scr_loc(_uc.desc_key);
+        draw_set_font(fnt_body);
+        draw_set_halign(fa_center);
+        draw_set_valign(fa_top);
+        draw_set_color(global.ui.ink);
+        draw_text_ext((_ux1 + _ux2) * 0.5, 322, _udesc, 22, 252);
+
+        scr_ui_draw_wood_button(_ux1 + 30, 440, _ux2 - 30, 482, scr_loc("upgrade_claim_btn"), true, _uhov, _ucol);
+    }
+} else if (global.game_state == GAME_STATE.RELIC_CHOICE) {
     draw_set_alpha(0.70);
     draw_set_color(global.ui.walnut_dark);
     draw_rectangle(0, 0, 1366, 768, false);

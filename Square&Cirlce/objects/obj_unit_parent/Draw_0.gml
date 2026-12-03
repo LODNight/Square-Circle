@@ -117,7 +117,7 @@ if (taunt_timer > 0) {
 }
 
 if (is_hero) {
-    var _tag = role_short + " " + string_repeat("*", star);
+    var _tag = role_short + " L" + string(lv);
     draw_set_font(fnt_caption);
     draw_set_halign(fa_center);
     draw_set_valign(fa_bottom);

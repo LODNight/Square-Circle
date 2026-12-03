@@ -153,3 +153,13 @@ Sau 3 commit mã nguồn trên nhánh `s1-cleanup` (`1aabb56`, `a99ecc0`, `6591f
 
 - **`B3` (Ma trận chống soft-lock):** **Đã xử lý & xác minh tự động** trong `scr_debug_run_tests()` (`softlock_matrix_B3` — **PASS**) cùng 7 bộ test golden khác (`8/8 PASS`).
 - **Tính xác định & Soak test:** `scr_cosmetic_rand.gml` tách hoàn toàn RNG hình ảnh khỏi `global.run_seed`; `deterministic_seed_424242` khớp 100% giữa 2 lần chạy; `400/400` lượt chạy bot tự động (`200 priority` + `200 random`) đạt **`0 STUCK`** và **`0` lỗi schema Telemetry v2** (chi tiết tại [`BALANCE_BASELINE.md`](BALANCE_BASELINE.md)).
+
+---
+
+## 9. Trạng thái Khắc phục sau Step S3 (`s3-level-awaken`)
+
+- **`D1, D2, D3, D5` (Star → Level 1..9 + Awakening 3/6/9):** **Đã xử lý hoàn toàn.**
+  - `grep` các từ khóa `\bstar\b | star_ | ★ | \bStar\b` trên toàn bộ `Square&Cirlce` = **`0` kết quả**.
+  - `scr_hero_recalc_stats()` là hàm duy nhất tính chỉ số theo đúng 5 bước mục 5.4; `scr_hero_rebuild_mods()` tổng hợp `hero.mods` từ `picks`; `scr_tactics_cast_skill()` đọc toàn bộ modifier từ `hero.mods`.
+  - **18/18 Golden Tests PASS** (bao gồm đủ 15 ca mục 5.9).
+- **Còn lại cho S4–S6:** `C6/E2` (UI layout & component ở S5), `R-S2-1` (Combat Overtime / Enrage chống bế tắc Summoner ở S4/S6).
