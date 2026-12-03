@@ -715,6 +715,9 @@ if (global.game_state == GAME_STATE.RELIC_CHOICE) {
     scr_ui_draw_wax_button(553, 426, 813, 482, scr_loc("btn_play_again"), scr_loc("btn_play_again_sub"), true, _r_hover, false);
 }
 
+// Debug overlay (F3)
+scr_debug_draw_overlay(id);
+
 // Always restore clean draw state
 draw_set_font(-1);
 draw_set_alpha(1);

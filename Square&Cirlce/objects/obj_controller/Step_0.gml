@@ -1,5 +1,11 @@
-// 0. Keep display / fullscreen / GUI scaling synced
+// 0. Automated bot / CLI test runner takes priority when active
+if (scr_bot_step(id)) {
+    exit;
+}
+
+// 0B. Keep display / fullscreen / GUI scaling synced & debug hotkeys active
 scr_display_update();
+scr_debug_update(id);
 
 // 1. Update toast banner, card reveal flash & confirm timer (real-time frame rate)
 if (banner_timer > 0) banner_timer--;

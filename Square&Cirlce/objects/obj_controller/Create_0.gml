@@ -283,3 +283,6 @@ step_combat_tick = function() {
 restart_game = function(_outcome = "", _seed = -1) {
     return scr_action_restart(id, _outcome, _seed);
 };
+
+scr_debug_init();
+scr_bot_init_from_cli(id);
