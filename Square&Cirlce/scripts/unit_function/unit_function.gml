@@ -26,13 +26,14 @@ function scr_unit_find_target() {
         }
     }
 
-    // Assassin: hunt enemy backline already inside arena (x <= 1260), prioritizing Summoners & Archers
+    // Assassin: hunt enemy backline already inside arena (x <= assassin_target_max_x), prioritizing Summoners & Archers
     if (is_hero && role == HERO_ROLE.ASSASSIN) {
+        var _asn_max_x = variable_global_exists("cfg") ? global.cfg.assassin_target_max_x : 1260;
         var _best_back = noone;
         var _best_is_ranged = false;
         var _max_x = -99999;
         with (obj_enemy_unit) {
-            if (state != UNIT_STATE.DIE && hp > 0 && x <= 1260) {
+            if (state != UNIT_STATE.DIE && hp > 0 && x <= _asn_max_x) {
                 var _is_ranged = (object_index == obj_e_dark_sm || enemy_key == "archer");
                 if (_is_ranged && !_best_is_ranged) {
                     _best_is_ranged = true;
@@ -99,7 +100,7 @@ function scr_unit_control_states() {
     // 4. Tick status effects (Taunt, Slow, Haste, Burn DoT)
     if (taunt_timer > 0) {
         taunt_timer--;
-        if (taunt_timer <= 0 || !instance_exists(taunt_target) || taunt_target.hp <= 0) {
+        if (taunt_timer <= 0 || !instance_exists(taunt_target) || taunt_target.hp <= 0 || taunt_target.state == UNIT_STATE.DIE) {
             taunt_target = noone;
             taunt_timer = 0;
             target = noone;
@@ -111,7 +112,7 @@ function scr_unit_control_states() {
         burn_timer--;
         burn_tick--;
         if (burn_tick <= 0) {
-            burn_tick = 30;
+            burn_tick = variable_global_exists("cfg") ? global.cfg.burn_tick_interval : 30;
             var _bd = max(1, burn_dmg);
             if (shield > 0) {
                 var _ba = min(shield, _bd);
@@ -119,10 +120,7 @@ function scr_unit_control_states() {
                 _bd -= _ba;
             }
             hp = max(0, hp - _bd);
-            var _btxt = instance_create_layer(x, y, "Instances", obj_damage_text);
-            _btxt.damage = max(1, burn_dmg);
-            _btxt.prefix = "-";
-            _btxt.text_color = make_color_rgb(235, 118, 52);
+            scr_spawn_damage_text(x, y, max(1, burn_dmg), "-", make_color_rgb(235, 118, 52));
             if (hp <= 0) {
                 state = UNIT_STATE.DIE;
                 scr_unit_state_die();
@@ -137,29 +135,30 @@ function scr_unit_control_states() {
         if (telegraph_timer <= 0) {
             var _bx = x;
             var _by = y;
+            var _ed = (variable_global_exists("enemy_db") && variable_struct_exists(global.enemy_db, enemy_key)) ? global.enemy_db[$ enemy_key] : undefined;
+            var _boss_mult = is_struct(_ed) ? _ed.boss_dmg_mult : ((boss_ability == "dread_nova") ? 1.45 : 1.6);
             if (boss_ability == "warlord_slam") {
-                var _ftxt = instance_create_layer(_bx, _by - 28, "Instances", obj_damage_text);
-                _ftxt.custom_text = scr_loc("combat_warlord_slam");
-                _ftxt.text_color = global.ui.wax_boss;
+                scr_spawn_damage_text(_bx, _by - 28, 0, "", global.ui.wax_boss, scr_loc("combat_warlord_slam"));
                 scr_spawn_vfx(_bx, _by - 16, "boss_slam", global.ui.wax_boss, telegraph_radius, 1, 20);
                 with (obj_player_unit) {
                     if (state != UNIT_STATE.DIE && hp > 0 && point_distance(x, y, _bx, _by) <= other.telegraph_radius) {
-                        scr_deal_damage(other.id, id, 1.6, false);
+                        scr_deal_damage(other.id, id, _boss_mult, false);
                     }
                 }
             } else if (boss_ability == "dread_nova") {
-                var _ntxt = instance_create_layer(_bx, _by - 28, "Instances", obj_damage_text);
-                _ntxt.custom_text = scr_loc("combat_dread_nova");
-                _ntxt.text_color = make_color_rgb(168, 68, 184);
+                scr_spawn_damage_text(_bx, _by - 28, 0, "", make_color_rgb(168, 68, 184), scr_loc("combat_dread_nova"));
                 scr_spawn_vfx(_bx, _by - 16, "boss_slam", make_color_rgb(168, 68, 184), telegraph_radius, 1, 20);
                 with (obj_player_unit) {
                     if (state != UNIT_STATE.DIE && hp > 0 && point_distance(x, y, _bx, _by) <= other.telegraph_radius) {
-                        scr_deal_damage(other.id, id, 1.45, false);
+                        scr_deal_damage(other.id, id, _boss_mult, false);
                     }
                 }
-                for (var _si = 0; _si < 2; _si++) {
+                var _bsum_cnt = is_struct(_ed) ? _ed.boss_summon_count : 2;
+                var _ar_min_y = variable_global_exists("cfg") ? global.cfg.arena_min_y : 175;
+                var _ar_max_y = variable_global_exists("cfg") ? global.cfg.arena_max_y : 545;
+                for (var _si = 0; _si < _bsum_cnt; _si++) {
                     var _sx = clamp(_bx + irandom_range(-36, 36), 120, 1300);
-                    var _sy = clamp(_by + irandom_range(-36, 36), 180, 540);
+                    var _sy = clamp(_by + irandom_range(-36, 36), _ar_min_y, _ar_max_y);
                     var _snk = instance_create_depth(_sx, _sy, depth, obj_e_dark_snake);
                     scr_wave_apply_enemy_stats(_snk, "snake", wave_hp_mult, wave_atk_mult, false);
                 }
@@ -239,7 +238,8 @@ function scr_unit_control_states() {
 /// @description: UNIT MOVE
 function scr_unit_state_move(_sim_spd = 1) {
     var _vx = 0, _vy = 0;
-    var _eff_spd = (slow_timer > 0) ? (move_speed * 0.6) : move_speed;
+    var _slow_m = variable_global_exists("cfg") ? global.cfg.slow_move_mult : 0.6;
+    var _eff_spd = (slow_timer > 0) ? (move_speed * _slow_m) : move_speed;
 
     if (instance_exists(target)) {
         var _dir = point_direction(x, y, target.x, target.y);
@@ -269,8 +269,12 @@ function scr_unit_state_move(_sim_spd = 1) {
         _sep_y = (_sep_y / _sep_len) * _sep_limit;
     }
 
-    x = clamp(x + _vx + _sep_x, 48, 1318);
-    y = clamp(y + _vy + _sep_y, 175, 545);
+    var _ar_min_x = variable_global_exists("cfg") ? global.cfg.arena_min_x : 48;
+    var _ar_max_x = variable_global_exists("cfg") ? global.cfg.arena_max_x : 1318;
+    var _ar_min_y = variable_global_exists("cfg") ? global.cfg.arena_min_y : 175;
+    var _ar_max_y = variable_global_exists("cfg") ? global.cfg.arena_max_y : 545;
+    x = clamp(x + _vx + _sep_x, _ar_min_x, _ar_max_x);
+    y = clamp(y + _vy + _sep_y, _ar_min_y, _ar_max_y);
 
     image_xscale = ((_vx != 0) ? sign(_vx) : side) * base_xscale;
     image_yscale = base_yscale;
@@ -296,8 +300,10 @@ function scr_unit_state_attack(_sim_spd = 1) {
 
     if (attack_timer > 0) {
         var _cd_step = 1.0;
-        if (haste_timer > 0) _cd_step *= 1.3;
-        if (slow_timer > 0) _cd_step *= 0.7;
+        var _haste_cd = variable_global_exists("cfg") ? global.cfg.haste_cd_mult : 1.3;
+        var _slow_cd = variable_global_exists("cfg") ? global.cfg.slow_cd_mult : 0.7;
+        if (haste_timer > 0) _cd_step *= _haste_cd;
+        if (slow_timer > 0) _cd_step *= _slow_cd;
         attack_timer = max(0, attack_timer - _cd_step);
 
         if (!use_shape_render && sprite_exists(spr_attack)) {
@@ -354,28 +360,33 @@ function scr_unit_state_attack(_sim_spd = 1) {
             }
 
             if (is_hero && max_mana > 0) {
-                mana = min(max_mana, mana + 22 * mana_gain_mult);
+                var _mana_atk = variable_global_exists("cfg") ? global.cfg.mana_gain_attack : 22;
+                mana = min(max_mana, mana + _mana_atk * mana_gain_mult);
             }
         }
 
         attack_timer = atk_speed;
 
-        // Boss telegraphed ability every 3rd attack
+        // Boss telegraphed ability every Nth attack
         if (is_boss && boss_ability != "") {
+            var _every_n = variable_global_exists("cfg") ? global.cfg.boss_ability_every_n : 3;
             boss_attack_count += 1;
-            if (boss_attack_count >= 3) {
+            if (boss_attack_count >= _every_n) {
                 boss_attack_count = 0;
                 telegraph_timer = telegraph_max;
             }
         }
 
-        // Dark Summoner spawns 2 wave-scaled dark snakes on attack
+        // Dark Summoner spawns wave-scaled dark snakes on attack
         if (object_index == obj_e_dark_sm) {
-            for (var i = 0; i < 2; i++) {
+            var _sum_cnt = (variable_global_exists("enemy_db") && variable_struct_exists(global.enemy_db, enemy_key)) ? global.enemy_db[$ enemy_key].summon_count : 2;
+            var _ar_min_y = variable_global_exists("cfg") ? global.cfg.arena_min_y : 175;
+            var _ar_max_y = variable_global_exists("cfg") ? global.cfg.arena_max_y : 545;
+            for (var i = 0; i < _sum_cnt; i++) {
                 var _dist = random(32);
                 var _dir = random(360);
                 var _spawn_x = clamp(x + lengthdir_x(_dist, _dir), 120, 1300);
-                var _spawn_y = clamp(y + lengthdir_y(_dist, _dir), 180, 540);
+                var _spawn_y = clamp(y + lengthdir_y(_dist, _dir), _ar_min_y, _ar_max_y);
                 var _snk = instance_create_depth(_spawn_x, _spawn_y, depth, obj_e_dark_snake);
                 scr_wave_apply_enemy_stats(_snk, "snake", wave_hp_mult, wave_atk_mult, false);
             }

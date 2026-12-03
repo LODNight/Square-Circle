@@ -27,6 +27,9 @@ endless_mode = false;
 combat_ticks = 0;
 restart_confirm_timer = 0;
 telemetry = scr_telemetry_new_run();
+cached_preview_wave = -1;
+cached_preview_text = "";
+rarity_odds_cache = scr_dice_get_rarity_odds();
 
 // Squad, Synergies & Boss Relics
 squad = [];
@@ -327,7 +330,7 @@ sell_squad_hero = function(_idx) {
 
 open_relic_choice = function() {
     relic_choices = scr_tactics_build_relic_choices(owned_relics);
-    global.game_state = GAME_STATE.RELIC_CHOICE;
+    scr_flow_set_state(GAME_STATE.RELIC_CHOICE);
 };
 
 claim_relic = function(_choice_idx) {
@@ -353,7 +356,7 @@ claim_relic = function(_choice_idx) {
 
     scr_telemetry_record_relic(telemetry, _rel.id);
     relic_choices = [];
-    global.game_state = GAME_STATE.PREP;
+    scr_flow_set_state(GAME_STATE.PREP);
     respawn_squad();
     show_banner(scr_loc("relic_claimed_banner", [_rel.name]), global.ui.brass_dark, 180);
 };
@@ -383,10 +386,12 @@ start_roll = function() {
     last_roll = scr_dice_roll_hero(pity_no_epic_count, team_mods.dice_sum_bonus);
     last_roll.was_rescue = _rescue;
 
-    if (last_roll.rarity >= HERO_RARITY.EPIC) {
-        pity_no_epic_count = 0;
-    } else {
-        pity_no_epic_count += 1;
+    if (!_rescue) {
+        if (last_roll.rarity >= HERO_RARITY.EPIC) {
+            pity_no_epic_count = 0;
+        } else {
+            pity_no_epic_count += 1;
+        }
     }
 
     scr_telemetry_record_roll(telemetry, last_roll, _rescue);
@@ -473,7 +478,7 @@ start_wave = function() {
 
     respawn_squad();
 
-    global.game_state = GAME_STATE.COMBAT;
+    scr_flow_set_state(GAME_STATE.COMBAT);
     wave_queue = scr_wave_build_queue(wave);
     wave_queue_idx = 0;
     wave_spawn_timer = 30;
@@ -506,84 +511,8 @@ step_combat_tick = function() {
     }
     step_vfx_and_text();
 
-    var _wave_ticks = max(1, combat_ticks - telemetry.wave_start_tick);
-
-    // Wave ends when either side is completely eliminated
-    if (scr_count_alive_heroes() == 0) {
-        with (obj_enemy_unit) {
-            instance_destroy();
-        }
-        with (obj_projectile) {
-            instance_destroy();
-        }
-        with (obj_vfx) {
-            instance_destroy();
-        }
-        with (obj_damage_text) {
-            instance_destroy();
-        }
-
-        if (scr_wave_is_boss(wave)) {
-            scr_telemetry_record_wave(telemetry, wave, "boss_defeat", _wave_ticks, 0, array_length(squad), gold);
-            scr_telemetry_flush_run(telemetry, "defeat", wave, endless_mode, lives_left, gold, squad, team_mods.active_synergies);
-            global.game_state = GAME_STATE.GAME_OVER;
-            show_banner(scr_loc("banner_fallen_boss", [wave]), global.ui.wax_boss, 9999);
-        } else {
-            lives_left = max(0, lives_left - 1);
-            if (lives_left <= 0) {
-                scr_telemetry_record_wave(telemetry, wave, "defeat", _wave_ticks, 0, array_length(squad), gold);
-                scr_telemetry_flush_run(telemetry, "defeat", wave, endless_mode, lives_left, gold, squad, team_mods.active_synergies);
-                global.game_state = GAME_STATE.GAME_OVER;
-                show_banner(scr_loc("banner_fallen_wave", [wave]), global.ui.wax_boss, 9999);
-            } else {
-                gold += global.cfg.comeback_gold;
-                scr_telemetry_record_wave(telemetry, wave, "retry", _wave_ticks, 0, array_length(squad), gold);
-                global.game_state = GAME_STATE.PREP;
-                rolls_this_wave = 0;
-                respawn_squad();
-                show_banner(scr_loc("banner_wave_failed", [global.cfg.comeback_gold, wave]), global.ui.wax, 180);
-            }
-        }
-    } else if (wave_queue_idx >= array_length(wave_queue) && scr_count_alive_enemies() == 0) {
-        var _alive_h = scr_count_alive_heroes();
-        var _reward = 25 + wave * 5 + (scr_wave_is_boss(wave) ? 25 : 0);
-        var _prev_cap = get_squad_cap();
-        gold += _reward;
-        scr_telemetry_record_wave(telemetry, wave, "win", _wave_ticks, _alive_h, array_length(squad), gold);
-
-        with (obj_projectile) {
-            instance_destroy();
-        }
-        with (obj_vfx) {
-            instance_destroy();
-        }
-        with (obj_damage_text) {
-            instance_destroy();
-        }
-
-        var _cleared_wave = wave;
-        var _was_boss = scr_wave_is_boss(_cleared_wave);
-        wave += 1;
-        best_wave = max(best_wave, wave);
-        rolls_this_wave = 0;
-
-        if (_cleared_wave == global.cfg.victory_wave && !endless_mode) {
-            scr_telemetry_flush_run(telemetry, "victory", _cleared_wave, false, lives_left, gold, squad, team_mods.active_synergies);
-            global.game_state = GAME_STATE.VICTORY;
-            show_banner(scr_loc("banner_victory", [_cleared_wave]), global.ui.brass_dark, 9999);
-        } else if (_was_boss) {
-            open_relic_choice();
-        } else {
-            var _new_cap = get_squad_cap();
-            global.game_state = GAME_STATE.PREP;
-            respawn_squad();
-            if (_new_cap > _prev_cap) {
-                show_banner(scr_loc("banner_cap_unlocked", [_reward, _new_cap]), global.ui.brass_dark, 200);
-            } else {
-                show_banner(scr_loc("banner_wave_cleared", [_reward, wave]), global.ui.emerald, 180);
-            }
-        }
-    }
+    // Wave ends when either side is completely eliminated (win checked first)
+    scr_flow_check_wave_end(id);
 };
 
 restart_game = function(_outcome = "") {
@@ -594,18 +523,7 @@ restart_game = function(_outcome = "") {
     with (obj_player_unit) {
         instance_destroy();
     }
-    with (obj_enemy_unit) {
-        instance_destroy();
-    }
-    with (obj_projectile) {
-        instance_destroy();
-    }
-    with (obj_vfx) {
-        instance_destroy();
-    }
-    with (obj_damage_text) {
-        instance_destroy();
-    }
+    scr_flow_cleanup_battlefield();
 
     best_wave = max(best_wave, wave);
     gold = global.cfg.start_gold;
@@ -619,6 +537,8 @@ restart_game = function(_outcome = "") {
     endless_mode = false;
     combat_ticks = 0;
     restart_confirm_timer = 0;
+    cached_preview_wave = -1;
+    cached_preview_text = "";
     telemetry = scr_telemetry_new_run();
 
     squad = [];
@@ -640,8 +560,7 @@ restart_game = function(_outcome = "") {
     wave_queue = [];
     wave_queue_idx = 0;
     wave_spawn_timer = 0;
-    global.vfx_list = [];
-    global.game_state = GAME_STATE.PREP;
+    scr_flow_set_state(GAME_STATE.PREP);
 
     show_banner(scr_loc("banner_wave1_intro"), global.ui.ink, 180);
 };

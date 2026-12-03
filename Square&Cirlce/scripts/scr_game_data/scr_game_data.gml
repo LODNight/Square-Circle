@@ -4,6 +4,7 @@ function scr_game_data_init() {
     scr_loc_init("en");
     scr_tactics_init();
 
+    global.debug = debug_mode;
     global.game_state = GAME_STATE.PREP;
     global.sim_speed = 1;
     global.next_hero_uid = 1;
@@ -17,11 +18,34 @@ function scr_game_data_init() {
         squad_cap_base: 4,
         squad_cap_milestones: [3, 6, 10, 14],
         victory_wave: 20,
+        boss_fail_mode: "gameover",
         comeback_gold: 10,
         rescue_rolls_max: 2,
         pity_epic_threshold: 10,
         defense_k: 100,
-        sim_speed_levels: [1, 2, 3]
+        sim_speed_levels: [1, 2, 3],
+        mana_gain_attack: 22,
+        mana_gain_hurt: 8,
+        slow_move_mult: 0.6,
+        slow_cd_mult: 0.7,
+        haste_cd_mult: 1.3,
+        burn_tick_interval: 30,
+        arena_min_x: 48,
+        arena_max_x: 1318,
+        arena_min_y: 175,
+        arena_max_y: 545,
+        assassin_target_max_x: 1260,
+        shadow_step_offset_x: 24,
+        shadow_step_min_x: 64,
+        shadow_step_max_x: 1300,
+        boss_ability_every_n: 3,
+        boss_telegraph_ticks: 45,
+        shield_cap_ratio: 0.6,
+        heavy_armor_shield_cap_ratio: 0.75,
+        max_vfx: 80,
+        max_damage_text: 60,
+        max_projectiles: 120,
+        max_ring_vfx: 40
     };
 
     global.role_keys = ["warrior", "tank", "assassin", "mage", "archer", "support"];
@@ -297,6 +321,10 @@ function scr_game_data_init() {
             shape_style: "",
             proj_type: "",
             boss_ability: "",
+            summon_count: 0,
+            boss_dmg_mult: 1.0,
+            boss_telegraph_radius: 120,
+            boss_summon_count: 0,
             max_hp: 110,
             atk_damage: 24,
             defense: 5,
@@ -315,6 +343,10 @@ function scr_game_data_init() {
             shape_style: "",
             proj_type: "",
             boss_ability: "",
+            summon_count: 0,
+            boss_dmg_mult: 1.0,
+            boss_telegraph_radius: 120,
+            boss_summon_count: 0,
             max_hp: 35,
             atk_damage: 10,
             defense: 4,
@@ -333,6 +365,10 @@ function scr_game_data_init() {
             shape_style: "",
             proj_type: "dark_bolt",
             boss_ability: "",
+            summon_count: 2,
+            boss_dmg_mult: 1.0,
+            boss_telegraph_radius: 120,
+            boss_summon_count: 0,
             max_hp: 180,
             atk_damage: 18,
             defense: 7,
@@ -351,6 +387,10 @@ function scr_game_data_init() {
             shape_style: "goblin_archer",
             proj_type: "arrow",
             boss_ability: "",
+            summon_count: 0,
+            boss_dmg_mult: 1.0,
+            boss_telegraph_radius: 120,
+            boss_summon_count: 0,
             max_hp: 65,
             atk_damage: 16,
             defense: 3,
@@ -369,6 +409,10 @@ function scr_game_data_init() {
             shape_style: "orc_brute",
             proj_type: "",
             boss_ability: "",
+            summon_count: 0,
+            boss_dmg_mult: 1.0,
+            boss_telegraph_radius: 120,
+            boss_summon_count: 0,
             max_hp: 210,
             atk_damage: 20,
             defense: 28,
@@ -387,6 +431,10 @@ function scr_game_data_init() {
             shape_style: "boss_warlord",
             proj_type: "",
             boss_ability: "warlord_slam",
+            summon_count: 0,
+            boss_dmg_mult: 1.6,
+            boss_telegraph_radius: 120,
+            boss_summon_count: 0,
             max_hp: 420,
             atk_damage: 34,
             defense: 18,
@@ -405,6 +453,10 @@ function scr_game_data_init() {
             shape_style: "boss_dread",
             proj_type: "dark_bolt",
             boss_ability: "dread_nova",
+            summon_count: 0,
+            boss_dmg_mult: 1.45,
+            boss_telegraph_radius: 145,
+            boss_summon_count: 2,
             max_hp: 380,
             atk_damage: 30,
             defense: 12,
@@ -612,8 +664,9 @@ function scr_hero_apply_to_instance(_hero, _inst, _team_mods = undefined) {
         mana = 0;
         mana_gain_mult = 1.0;
         shield = 0;
-        max_shield = round(max_hp * 0.6);
-        reflect_ratio = (variant == "heavy_armor") ? 0.25 : 0;
+        var _sh_cap = variable_global_exists("cfg") ? global.cfg.shield_cap_ratio : 0.6;
+        max_shield = round(max_hp * _sh_cap);
+        reflect_ratio = (variant == "heavy_armor" && variable_global_exists("variant_db")) ? global.variant_db.heavy_armor.reflect_ratio : 0;
         lifesteal = 0;
         crit_chance = 0;
         crit_mult = 1.6;
@@ -636,7 +689,7 @@ function scr_hero_apply_to_instance(_hero, _inst, _team_mods = undefined) {
             mana_gain_mult = _team_mods.mana_gain_mult;
             mana = round(max_mana * _team_mods.start_mana_pct);
             shield = round(max_hp * _team_mods.start_shield_pct);
-            max_shield = max(shield, round(max_hp * 0.6));
+            max_shield = max(shield, round(max_hp * _sh_cap));
         }
 
         hp = max_hp;
@@ -659,6 +712,10 @@ function scr_hero_apply_to_instance(_hero, _inst, _team_mods = undefined) {
 
 /// @desc Add an expanding ring VFX at world coordinates
 function scr_vfx_add(_x, _y, _max_r, _col) {
+    var _cap = variable_global_exists("cfg") ? global.cfg.max_ring_vfx : 40;
+    if (array_length(global.vfx_list) >= _cap) {
+        array_delete(global.vfx_list, 0, 1);
+    }
     array_push(global.vfx_list, {
         x: _x,
         y: _y,

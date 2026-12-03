@@ -447,7 +447,7 @@ if (pending_hero != undefined) {
     draw_text(596, 616, scr_loc("ledger_title"));
 
     draw_set_font(fnt_caption);
-    var _odds = scr_dice_get_rarity_odds();
+    var _odds = rarity_odds_cache;
     for (var _oi = 0; _oi < array_length(_odds); _oi++) {
         var _od = _odds[_oi];
         var _rdb = global.rarity_db[_od.rarity];
@@ -557,11 +557,15 @@ if (_is_prep) {
     scr_ui_draw_wax_button(996, 608, 1342, 700, scr_loc("cta_in_battle", [wave]), scr_loc("cta_enemies_left", [_alive_e + _rem_q]), false, false, _is_boss_wave);
 }
 
+if (cached_preview_wave != wave) {
+    cached_preview_wave = wave;
+    cached_preview_text = scr_wave_get_preview_text(wave);
+}
 draw_set_font(fnt_caption);
 draw_set_halign(fa_left);
 draw_set_valign(fa_top);
 draw_set_color(global.ui.parchment);
-draw_text(998, 710, scr_loc("upcoming_wave", [scr_wave_get_preview_text(wave)]));
+draw_text(998, 710, scr_loc("upcoming_wave", [cached_preview_text]));
 draw_set_color(global.ui.parchment_dark);
 draw_text(998, 730, scr_loc("standing_heroes", [scr_count_alive_heroes(), array_length(squad)]));
 

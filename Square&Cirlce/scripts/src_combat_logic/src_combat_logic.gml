@@ -1,5 +1,29 @@
-/// @desc Spawn an animated geometric VFX instance in world space
+/// @desc Spawn floating combat text with global instance cap
+function scr_spawn_damage_text(_x, _y, _damage, _prefix, _col, _custom_text = "") {
+    var _cap = variable_global_exists("cfg") ? global.cfg.max_damage_text : 60;
+    if (instance_number(obj_damage_text) >= _cap) {
+        var _old = instance_find(obj_damage_text, 0);
+        if (instance_exists(_old)) {
+            instance_destroy(_old);
+        }
+    }
+    var _inst = instance_create_layer(_x, _y, "Instances", obj_damage_text);
+    _inst.damage = _damage;
+    _inst.prefix = _prefix;
+    _inst.text_color = _col;
+    _inst.custom_text = _custom_text;
+    return _inst;
+}
+
+/// @desc Spawn an animated geometric VFX instance in world space (with instance cap)
 function scr_spawn_vfx(_x, _y, _vfx_type, _col, _radius = 36, _facing = 1, _duration = 16) {
+    var _cap = variable_global_exists("cfg") ? global.cfg.max_vfx : 80;
+    if (instance_number(obj_vfx) >= _cap) {
+        var _old = instance_find(obj_vfx, 0);
+        if (instance_exists(_old)) {
+            instance_destroy(_old);
+        }
+    }
     var _inst = instance_create_layer(_x, _y, "Instances", obj_vfx);
     _inst.vfx_type = _vfx_type;
     _inst.col = _col;
@@ -18,12 +42,30 @@ function scr_vfx_step() {
     }
 }
 
-/// @desc Spawn a homing projectile from _owner toward _target
+/// @desc Spawn a homing projectile from _owner toward _target (with attacker stat snapshot & instance cap)
 function scr_spawn_projectile(_owner, _target, _proj_type, _dmg_mult = 1.0, _allow_aoe = false, _armor_pierce = 0.0, _is_heal = false, _heal_amount = 0, _col = c_white) {
     if (!instance_exists(_owner) || !instance_exists(_target)) return noone;
 
+    var _cap = variable_global_exists("cfg") ? global.cfg.max_projectiles : 120;
+    if (instance_number(obj_projectile) >= _cap) {
+        var _old = instance_find(obj_projectile, 0);
+        if (instance_exists(_old)) {
+            instance_destroy(_old);
+        }
+    }
+
     var _inst = instance_create_layer(_owner.x, _owner.y - 24, "Instances", obj_projectile);
     _inst.owner = _owner;
+    _inst.atk_snap = {
+        atk_damage: _owner.atk_damage,
+        crit_chance: variable_instance_exists(_owner, "crit_chance") ? _owner.crit_chance : 0,
+        crit_mult: variable_instance_exists(_owner, "crit_mult") ? _owner.crit_mult : 1.6,
+        aoe_radius: variable_instance_exists(_owner, "aoe_radius") ? _owner.aoe_radius : 0,
+        aoe_ratio: variable_instance_exists(_owner, "aoe_ratio") ? _owner.aoe_ratio : 0,
+        target_type: _owner.target_type,
+        is_hero: _owner.is_hero,
+        atk_range: _owner.atk_range
+    };
     _inst.target = _target;
     _inst.tx = _target.x;
     _inst.ty = _target.y - 20;
@@ -66,8 +108,8 @@ function scr_projectile_step() {
             if (is_heal) {
                 scr_heal_target(owner, target, heal_amount);
                 scr_spawn_vfx(tx, ty, "heal", global.ui.heal_green, 30, 1, 16);
-            } else if (instance_exists(owner)) {
-                scr_deal_damage(owner, target, dmg_mult, allow_aoe, armor_pierce, force_crit, ignore_dodge);
+            } else if (instance_exists(owner) || is_struct(atk_snap)) {
+                scr_deal_damage(owner, target, dmg_mult, allow_aoe, armor_pierce, force_crit, ignore_dodge, true, atk_snap);
                 var _fx_type = (proj_type == "orb") ? "arcane" : "impact";
                 scr_spawn_vfx(tx, ty, _fx_type, proj_col, 28, 1, 14);
             }
@@ -81,31 +123,50 @@ function scr_projectile_step() {
     y += lengthdir_y(spd, _dir);
 }
 
-/// @desc Compute and apply combat damage onto a target (Shield, Crit, Armor Pierce, Lifesteal, Reflect, Mana)
+/// @desc Compute and apply combat damage onto a target.
+/// Resolution order:
+/// 1. Dodge roll
+/// 2. Critical hit roll (skipped on AoE splash if _force_crit is false? No: uses attacker crit_chance)
+/// 3. Diminishing-returns armor mitigation: k / (k + def * (1 - armor_pierce))
+/// 4. Shield absorption before HP loss
+/// 5. Hit feedback, melee slash VFX, and hero mana gain on damage taken
+/// 6. Shield reflect (direct HP/Shield deduction, never triggers recursive reflect/lifesteal/AoE)
+/// 7. Lifesteal for living attacker
+/// 8. Optional AoE splash against target_type (_allow_aoe=false, _allow_reflect=false to avoid recursion)
 /// Tank TTK Targets (against single Orc):
 /// - Wave 1  Common 1* Tank (240 HP, 18 Def, mit 84.7%) vs 24 Atk (~20 dmg/hit) -> ~12 hits
 /// - Wave 10 Epic 2* Tank   (585 HP, 44 Def, mit 69.4%) vs 50 Atk (~35 dmg/hit) -> ~17 hits
 /// - Wave 20 Mystic 3* Tank (1260 HP, 95 Def, mit 51.3%) vs 79 Atk (~41 dmg/hit) -> ~31 hits
-function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true, _armor_pierce = 0.0, _force_crit = false, _ignore_dodge = false, _allow_reflect = true) {
+function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true, _armor_pierce = 0.0, _force_crit = false, _ignore_dodge = false, _allow_reflect = true, _atk_snap = undefined) {
     if (!instance_exists(_target) || _target.hp <= 0) return 0;
+
+    var _has_live = instance_exists(_attacker);
+    if (!_has_live && !is_struct(_atk_snap)) return 0;
+
+    var _atk_val = _has_live ? _attacker.atk_damage : _atk_snap.atk_damage;
+    var _crit_ch = _has_live ? (variable_instance_exists(_attacker, "crit_chance") ? _attacker.crit_chance : 0) : _atk_snap.crit_chance;
+    var _crit_ml = _has_live ? (variable_instance_exists(_attacker, "crit_mult") ? _attacker.crit_mult : 1.6) : _atk_snap.crit_mult;
+    var _aoe_rad = _has_live ? (variable_instance_exists(_attacker, "aoe_radius") ? _attacker.aoe_radius : 0) : _atk_snap.aoe_radius;
+    var _aoe_rat = _has_live ? (variable_instance_exists(_attacker, "aoe_ratio") ? _attacker.aoe_ratio : 0) : _atk_snap.aoe_ratio;
+    var _tgt_obj = _has_live ? _attacker.target_type : _atk_snap.target_type;
+    var _atk_is_hero = _has_live ? _attacker.is_hero : _atk_snap.is_hero;
+    var _atk_rng = _has_live ? _attacker.atk_range : _atk_snap.atk_range;
 
     // 1. Dodge check with visual feedback
     if (!_ignore_dodge) {
         var _roll = irandom(99);
         if (_roll < _target.dodge) {
-            var _dtxt = instance_create_layer(_target.x, _target.y, "Instances", obj_damage_text);
-            _dtxt.custom_text = scr_loc("combat_dodge");
-            _dtxt.text_color = global.ui.parchment_dark;
+            scr_spawn_damage_text(_target.x, _target.y, 0, "", global.ui.parchment_dark, scr_loc("combat_dodge"));
             return 0;
         }
     }
 
     // 2. Critical hit check
     var _is_crit = _force_crit;
-    if (!_force_crit && instance_exists(_attacker) && variable_instance_exists(_attacker, "crit_chance") && _attacker.crit_chance > 0) {
-        if (random(100) < _attacker.crit_chance) {
+    if (!_force_crit && _crit_ch > 0) {
+        if (random(100) < _crit_ch) {
             _is_crit = true;
-            _dmg_mult *= _attacker.crit_mult;
+            _dmg_mult *= _crit_ml;
         }
     }
 
@@ -113,7 +174,7 @@ function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true,
     var _k = variable_global_exists("cfg") ? global.cfg.defense_k : 100;
     var _eff_def = max(0, _target.defense * (1 - clamp(_armor_pierce, 0, 1)));
     var _mit = _k / (_k + _eff_def);
-    var _base_dmg = (_attacker.atk_damage * _dmg_mult) * _mit;
+    var _base_dmg = (_atk_val * _dmg_mult) * _mit;
     var _variance = random_range(0.9, 1.1);
     var _final_dmg = max(1, round(_base_dmg * _variance));
 
@@ -127,30 +188,28 @@ function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true,
     }
     _target.hp = max(0, _target.hp - _hp_loss);
 
-    var _txt = instance_create_layer(_target.x, _target.y, "Instances", obj_damage_text);
-    _txt.damage = _final_dmg;
-    _txt.prefix = "-";
     if (_is_crit) {
-        _txt.custom_text = "-" + string(_final_dmg) + "!";
-        _txt.text_color = global.ui.brass;
+        scr_spawn_damage_text(_target.x, _target.y, _final_dmg, "-", global.ui.brass, "-" + string(_final_dmg) + "!");
     } else if (_had_shield && _hp_loss == 0) {
-        _txt.text_color = make_color_rgb(184, 212, 232);
+        scr_spawn_damage_text(_target.x, _target.y, _final_dmg, "-", make_color_rgb(184, 212, 232));
     } else {
-        _txt.text_color = (_dmg_mult < 1.0) ? make_color_rgb(138, 86, 178) : global.ui.ivory;
+        var _dcol = (_dmg_mult < 1.0) ? make_color_rgb(138, 86, 178) : global.ui.ivory;
+        scr_spawn_damage_text(_target.x, _target.y, _final_dmg, "-", _dcol);
     }
 
     // 5. Hit feedback, melee slash VFX & hero mana gain on damage taken
     _target.image_blend = _target.is_boss ? global.ui.ivory : global.ui.crimson_hp;
-    if (_allow_aoe && instance_exists(_attacker) && _attacker.atk_range <= 40) {
+    if (_allow_aoe && _has_live && _atk_rng <= 40) {
         var _facing = (_target.x >= _attacker.x) ? 1 : -1;
-        scr_spawn_vfx(_target.x, _target.y - 22, "slash", _attacker.is_hero ? global.ui.ivory : global.ui.wax, 26, _facing, 11);
+        scr_spawn_vfx(_target.x, _target.y - 22, "slash", _atk_is_hero ? global.ui.ivory : global.ui.wax, 26, _facing, 11);
     }
     if (_target.is_hero && _target.hp > 0 && _target.max_mana > 0) {
-        _target.mana = min(_target.max_mana, _target.mana + 8 * _target.mana_gain_mult);
+        var _mana_hurt = variable_global_exists("cfg") ? global.cfg.mana_gain_hurt : 8;
+        _target.mana = min(_target.max_mana, _target.mana + _mana_hurt * _target.mana_gain_mult);
     }
 
     // 6. Shield reflect (e.g., Heavy Armor Variant)
-    if (_allow_reflect && _had_shield && _target.reflect_ratio > 0 && instance_exists(_attacker) && _attacker.hp > 0) {
+    if (_allow_reflect && _had_shield && _target.reflect_ratio > 0 && _has_live && _attacker.hp > 0) {
         var _ref_dmg = max(1, round(_final_dmg * _target.reflect_ratio));
         if (_attacker.shield > 0) {
             var _ra = min(_attacker.shield, _ref_dmg);
@@ -158,31 +217,36 @@ function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true,
             _ref_dmg -= _ra;
         }
         _attacker.hp = max(0, _attacker.hp - _ref_dmg);
-        var _rtxt = instance_create_layer(_attacker.x, _attacker.y, "Instances", obj_damage_text);
-        _rtxt.damage = _ref_dmg;
-        _rtxt.prefix = "-";
-        _rtxt.text_color = make_color_rgb(184, 212, 232);
+        scr_spawn_damage_text(_attacker.x, _attacker.y, _ref_dmg, "-", make_color_rgb(184, 212, 232));
     }
 
-    // 7. Lifesteal for attacker
-    if (instance_exists(_attacker) && _attacker.hp > 0 && variable_instance_exists(_attacker, "lifesteal") && _attacker.lifesteal > 0 && _final_dmg > 0) {
+    // 7. Lifesteal for living attacker
+    if (_has_live && _attacker.hp > 0 && variable_instance_exists(_attacker, "lifesteal") && _attacker.lifesteal > 0 && _final_dmg > 0) {
         var _ls = max(1, round(_final_dmg * _attacker.lifesteal));
         _attacker.hp = min(_attacker.max_hp, _attacker.hp + _ls);
     }
 
     // 8. Optional AoE splash against attacker's target_type
-    if (_allow_aoe && variable_instance_exists(_attacker, "aoe_radius") && _attacker.aoe_radius > 0) {
+    if (_allow_aoe && _aoe_rad > 0) {
         var _tx = _target.x;
         var _ty = _target.y;
-        var _rad = _attacker.aoe_radius;
-        var _ratio = _attacker.aoe_ratio;
-        var _target_obj = _attacker.target_type;
-        scr_spawn_vfx(_tx, _ty - 20, "arcane", make_color_rgb(138, 86, 178), _rad, 1, 16);
+        scr_spawn_vfx(_tx, _ty - 20, "arcane", make_color_rgb(138, 86, 178), _aoe_rad, 1, 16);
 
-        with (_target_obj) {
+        var _snap_copy = is_struct(_atk_snap) ? _atk_snap : {
+            atk_damage: _atk_val,
+            crit_chance: _crit_ch,
+            crit_mult: _crit_ml,
+            aoe_radius: 0,
+            aoe_ratio: 0,
+            target_type: _tgt_obj,
+            is_hero: _atk_is_hero,
+            atk_range: _atk_rng
+        };
+
+        with (_tgt_obj) {
             if (id != _target.id && state != UNIT_STATE.DIE && hp > 0) {
-                if (point_distance(x, y, _tx, _ty) <= _rad) {
-                    scr_deal_damage(_attacker, id, _ratio, false, 0, false, false, false);
+                if (point_distance(x, y, _tx, _ty) <= _aoe_rad) {
+                    scr_deal_damage(_attacker, id, _aoe_rat, false, 0, false, false, false, _snap_copy);
                 }
             }
         }
@@ -198,11 +262,7 @@ function scr_heal_target(_healer, _target, _amount) {
     var _amt = max(1, round(_amount));
     _target.hp = min(_target.max_hp, _target.hp + _amt);
 
-    var _txt = instance_create_layer(_target.x, _target.y, "Instances", obj_damage_text);
-    _txt.damage = _amt;
-    _txt.prefix = "+";
-    _txt.text_color = global.ui.heal_green;
-
+    scr_spawn_damage_text(_target.x, _target.y, _amt, "+", global.ui.heal_green);
     scr_vfx_add(_target.x, _target.y - 20, 32, global.ui.heal_green);
 }
 

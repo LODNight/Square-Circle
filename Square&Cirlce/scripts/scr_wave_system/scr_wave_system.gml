@@ -42,8 +42,8 @@ function scr_wave_apply_enemy_stats(_inst, _enemy_key, _hp_mult, _atk_mult, _is_
             is_boss = true;
             boss_attack_count = 0;
             telegraph_timer = 0;
-            telegraph_max = 45;
-            telegraph_radius = (boss_ability == "dread_nova") ? 145 : 120;
+            telegraph_max = variable_global_exists("cfg") ? global.cfg.boss_telegraph_ticks : 45;
+            telegraph_radius = _ed.boss_telegraph_radius;
 
             if (!use_shape_render) {
                 base_xscale *= 1.6;

@@ -1,4 +1,5 @@
 owner = noone;
+atk_snap = undefined;
 target = noone;
 tx = x;
 ty = y;

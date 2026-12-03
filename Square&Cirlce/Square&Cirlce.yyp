@@ -76,6 +76,7 @@
     {"id":{"name":"global_","path":"scripts/global_/global_.yy",},},
     {"id":{"name":"scr_dice_system","path":"scripts/scr_dice_system/scr_dice_system.yy",},},
     {"id":{"name":"scr_display","path":"scripts/scr_display/scr_display.yy",},},
+    {"id":{"name":"scr_flow","path":"scripts/scr_flow/scr_flow.yy",},},
     {"id":{"name":"scr_game_data","path":"scripts/scr_game_data/scr_game_data.yy",},},
     {"id":{"name":"scr_loc","path":"scripts/scr_loc/scr_loc.yy",},},
     {"id":{"name":"scr_tactics","path":"scripts/scr_tactics/scr_tactics.yy",},},

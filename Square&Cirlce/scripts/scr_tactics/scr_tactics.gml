@@ -33,6 +33,7 @@ function scr_tactics_init() {
             max_mana: 90,
             dmg_mult: 1.35,
             rad_mult: 1.35,
+            min_radius: 90,
             slow_dur: 180,
             burn_dur: 180,
             burn_ratio: 0.25,
@@ -67,6 +68,9 @@ function scr_tactics_init() {
             atk_mult: 1.20,
             def_mult: 1.15,
             dodge_bonus: 0,
+            cleave_radius: 110,
+            cleave_mult: 1.75,
+            cleave_shield_pct: 0.20,
             skill_name: "Royal Judgment",
             skill_desc: "175% wider Cleave + 20% HP Shield."
         },
@@ -77,6 +81,10 @@ function scr_tactics_init() {
             atk_mult: 1.05,
             def_mult: 1.30,
             dodge_bonus: 0,
+            shield_pct: 0.50,
+            taunt_rad: 240,
+            taunt_dur: 240,
+            reflect_ratio: 0.25,
             skill_name: "Juggernaut Aegis",
             skill_desc: "50% HP Shield, wider Taunt & 25% Reflect."
         },
@@ -87,6 +95,9 @@ function scr_tactics_init() {
             atk_mult: 1.25,
             def_mult: 1.05,
             dodge_bonus: 8,
+            dmg_mult: 2.6,
+            kill_heal_ratio: 0.30,
+            kill_mana_gain: 35,
             skill_name: "Executioner's Mark",
             skill_desc: "260% Crit, 30% heal & 35 Mana on kill."
         }
@@ -326,10 +337,17 @@ function scr_tactics_cast_skill(_caster) {
     var _var_id = _caster.variant;
     var _has_var = (_var_id != "" && variable_struct_exists(global.variant_db, _var_id));
     var _sk_title = _has_var ? global.variant_db[$ _var_id].skill_name : _sk.name;
+    var _sh_cap_ratio = variable_global_exists("cfg") ? global.cfg.shield_cap_ratio : 0.6;
+    var _ha_cap_ratio = variable_global_exists("cfg") ? global.cfg.heavy_armor_shield_cap_ratio : 0.75;
+    var _asn_max_x = variable_global_exists("cfg") ? global.cfg.assassin_target_max_x : 1260;
+    var _ss_off_x = variable_global_exists("cfg") ? global.cfg.shadow_step_offset_x : 24;
+    var _ss_min_x = variable_global_exists("cfg") ? global.cfg.shadow_step_min_x : 64;
+    var _ss_max_x = variable_global_exists("cfg") ? global.cfg.shadow_step_max_x : 1300;
+    var _ar_min_y = variable_global_exists("cfg") ? global.cfg.arena_min_y : 175;
+    var _ar_max_y = variable_global_exists("cfg") ? global.cfg.arena_max_y : 545;
+    var _burn_iv = variable_global_exists("cfg") ? global.cfg.burn_tick_interval : 30;
 
-    var _stxt = instance_create_layer(_caster.x, _caster.y - 16, "Instances", obj_damage_text);
-    _stxt.custom_text = _sk_title;
-    _stxt.text_color = global.ui.brass;
+    scr_spawn_damage_text(_caster.x, _caster.y - 16, 0, "", global.ui.brass, _sk_title);
 
     var _cx = _caster.x;
     var _cy = _caster.y;
@@ -338,8 +356,9 @@ function scr_tactics_cast_skill(_caster) {
     switch (_caster.skill_id) {
         case "cleave":
             var _is_knight = (_var_id == "knight");
-            var _rad = _is_knight ? 110 : _sk.radius;
-            var _mult = _is_knight ? 1.75 : _sk.dmg_mult;
+            var _kv = global.variant_db.knight;
+            var _rad = _is_knight ? _kv.cleave_radius : _sk.radius;
+            var _mult = _is_knight ? _kv.cleave_mult : _sk.dmg_mult;
             var _cfacing = instance_exists(_caster.target) ? ((_caster.target.x >= _cx) ? 1 : -1) : 1;
             scr_spawn_vfx(_cx, _cy - 20, "slash", global.ui.wax, _rad, _cfacing, 16);
 
@@ -349,21 +368,22 @@ function scr_tactics_cast_skill(_caster) {
                 }
             }
             if (_is_knight) {
-                var _ksh = round(_caster.max_hp * 0.20);
-                _caster.max_shield = max(_caster.max_shield, round(_caster.max_hp * 0.6));
+                var _ksh = round(_caster.max_hp * _kv.cleave_shield_pct);
+                _caster.max_shield = max(_caster.max_shield, round(_caster.max_hp * _sh_cap_ratio));
                 _caster.shield = min(_caster.max_shield, _caster.shield + _ksh);
             }
             break;
 
         case "bastion":
             var _is_ha = (_var_id == "heavy_armor");
-            var _spct = _is_ha ? 0.50 : _sk.shield_pct;
-            var _trad = _is_ha ? 240 : _sk.taunt_rad;
-            var _tdur = _is_ha ? 240 : _sk.taunt_dur;
+            var _hv = global.variant_db.heavy_armor;
+            var _spct = _is_ha ? _hv.shield_pct : _sk.shield_pct;
+            var _trad = _is_ha ? _hv.taunt_rad : _sk.taunt_rad;
+            var _tdur = _is_ha ? _hv.taunt_dur : _sk.taunt_dur;
             var _add_sh = round(_caster.max_hp * _spct);
-            _caster.max_shield = max(_caster.max_shield, round(_caster.max_hp * 0.75));
+            _caster.max_shield = max(_caster.max_shield, round(_caster.max_hp * _ha_cap_ratio));
             _caster.shield = min(_caster.max_shield, _caster.shield + _add_sh);
-            if (_is_ha) _caster.reflect_ratio = 0.25;
+            if (_is_ha) _caster.reflect_ratio = _hv.reflect_ratio;
 
             scr_spawn_vfx(_cx, _cy - 20, "impact", make_color_rgb(140, 184, 214), _sk.shock_rad, 1, 18);
             with (_target_obj) {
@@ -382,13 +402,14 @@ function scr_tactics_cast_skill(_caster) {
 
         case "shadow_strike":
             var _is_merc = (_var_id == "mercenary");
-            var _bmult = _is_merc ? 2.6 : _sk.dmg_mult;
+            var _mv = global.variant_db.mercenary;
+            var _bmult = _is_merc ? _mv.dmg_mult : _sk.dmg_mult;
             var _pick = noone;
             var _pick_is_ranged = false;
             var _max_x = -99999;
 
             with (_target_obj) {
-                if (state != UNIT_STATE.DIE && hp > 0 && x <= 1260) {
+                if (state != UNIT_STATE.DIE && hp > 0 && x <= _asn_max_x) {
                     var _is_ranged = (object_index == obj_e_dark_sm || enemy_key == "archer");
                     if (_is_ranged && !_pick_is_ranged) {
                         _pick_is_ranged = true;
@@ -404,16 +425,16 @@ function scr_tactics_cast_skill(_caster) {
 
             if (instance_exists(_pick) && _pick.hp > 0) {
                 scr_spawn_vfx(_cx, _cy - 20, "arcane", make_color_rgb(156, 108, 196), 34, 1, 14);
-                _caster.x = clamp(_pick.x - 24, 64, 1300);
-                _caster.y = clamp(_pick.y, 175, 545);
+                _caster.x = clamp(_pick.x - _ss_off_x, _ss_min_x, _ss_max_x);
+                _caster.y = clamp(_pick.y, _ar_min_y, _ar_max_y);
                 _caster.target = _pick;
                 scr_spawn_vfx(_caster.x, _caster.y - 20, "slash", global.ui.wax, 44, 1, 14);
 
                 var _dealt = scr_deal_damage(_caster, _pick, _bmult, false, 0.0, true, true);
                 if (_is_merc && _dealt > 0) {
-                    scr_heal_target(_caster, _caster, _dealt * 0.30);
+                    scr_heal_target(_caster, _caster, _dealt * _mv.kill_heal_ratio);
                     if (!instance_exists(_pick) || _pick.hp <= 0) {
-                        _caster.mana = min(_caster.max_mana, _caster.mana + 35);
+                        _caster.mana = min(_caster.max_mana, _caster.mana + _mv.kill_mana_gain);
                     }
                 }
             }
@@ -423,7 +444,7 @@ function scr_tactics_cast_skill(_caster) {
             var _center_t = instance_exists(_caster.target) ? _caster.target : _caster;
             var _nx = _center_t.x;
             var _ny = _center_t.y;
-            var _nrad = max(90, round(_caster.aoe_radius * _sk.rad_mult));
+            var _nrad = max(_sk.min_radius, round(_caster.aoe_radius * _sk.rad_mult));
             var _bdmg = max(1, round(_caster.atk_damage * _sk.burn_ratio));
             scr_spawn_vfx(_nx, _ny - 20, "arcane", make_color_rgb(122, 168, 224), _nrad, 1, 20);
 
@@ -434,7 +455,7 @@ function scr_tactics_cast_skill(_caster) {
                         slow_timer = max(slow_timer, _sk.slow_dur);
                         burn_timer = max(burn_timer, _sk.burn_dur);
                         burn_dmg = max(burn_dmg, _bdmg);
-                        if (burn_tick <= 0) burn_tick = 30;
+                        if (burn_tick <= 0) burn_tick = _burn_iv;
                     }
                 }
             }
