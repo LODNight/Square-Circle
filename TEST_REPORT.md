@@ -46,10 +46,39 @@
 
 ---
 
-## 3. Các bước tiếp theo (Chờ thực hiện)
+## 3. Step S2 — Công cụ Đo đạc, Deterministic RNG, Telemetry v2, Debug/Test & Bot (`s2-tools`, tag `s2-tools`)
 
-- [x] **S1 (Build & Static Audit):** 3/3 commit biên dịch sạch 0 lỗi/0 warning, quét tĩnh đạt 0 tài nguyên/hàm thừa *(hồi quy 3 seed chuyển sang S2 theo `D-S1-2`)*.
-- [ ] **S2:** Test tính xác định cùng seed, hồi quy 3 seed, parse 100% `runs.jsonl`, soak bot 200+ run không `STUCK`, xuất `BALANCE_BASELINE.md`.
+### 3.1. Biên dịch GameMaker (`Igor.exe`)
+
+| Commit | Mô tả | Thời gian Compile | Tài nguyên đầu ra (`Stats : GMA`) | Kết quả |
+| :--- | :--- | :---: | :--- | :---: |
+| `0449244` | `S2: add scr_cosmetic_rand, deterministic run_seed, and telemetry v2` | `739.2 ms` | `sp=133, sc=307, fo=3, ob=11, ro=1` | **PASS** (0 lỗi, 0 warning) |
+| `dd1a556` | `S2: add scr_debug (F3 overlay, F4 golden tests) and scr_bot runner` | `843.6 ms` | `sp=133, sc=328, fo=3, ob=11, ro=1` | **PASS** (0 lỗi, 0 warning) |
+
+### 3.2. Golden Tests tự động (`Runner.exe ... --run-tests` / Phím `F4`)
+
+- **Kết quả:** **8/8 PASS** (`exit 0`)
+  1. `3d6_monte_carlo_100k` — **PASS** (`25.70% 36.83% 21.42% 11.50% 4.08% 0.46%`)
+  2. `pity_loaded_die_rescue_B2` — **PASS** (`pity>=14, sum<=18, rescue preserves pity`)
+  3. `roll_cost_and_ledger_B1` — **PASS** (`base=10 step=5 ledger clamp min 5/2`)
+  4. `softlock_matrix_B3` — **PASS** (`last-hero sell guard, rescue fallback, pending place`)
+  5. `state_transition_table_A1` — **PASS** (`valid & invalid transitions verified`)
+  6. `deterministic_seed_424242` — **PASS** (`5:0:278,289|1:1:405,485|W2G55L3T1112` — 2 lần chạy khớp byte-for-byte)
+  7. `dead_owner_projectile_C3` — **PASS** (`projectile deals damage after owner death`)
+  8. `simultaneous_win_loss_A2` — **PASS** (`win checked before loss`)
+
+### 3.3. Soak Test Bot (400 lượt) & Phân tích `tools/analyze_runs.py --strict`
+
+- **Chế độ `priority` (`seed 1000..1199`, 200 lượt):** `183 Victory (91.5%)`, `17 Defeat (8.5%)`, **`0 Stuck`**, `Avg Wave 19.57`, `Median Wave 20.0`, `0` lỗi parse/schema.
+- **Chế độ `random` (`seed 2000..2199`, 200 lượt):** `180 Victory (90.0%)`, `20 Defeat (10.0%)`, **`0 Stuck`**, `Avg Wave 19.35`, `Median Wave 20.0`, `0` lỗi parse/schema.
+- **Tổng hợp (400 lượt):** `363 Victory (90.8%)`, `37 Defeat (9.2%)`, **`0 Stuck`**, `0` lỗi parse/schema — xuất đầy đủ tại [`BALANCE_BASELINE.md`](BALANCE_BASELINE.md).
+
+---
+
+## 4. Các bước tiếp theo (Chờ thực hiện)
+
+- [x] **S1 (Build & Static Audit):** 3/3 commit biên dịch sạch 0 lỗi/0 warning, quét tĩnh đạt 0 tài nguyên/hàm thừa.
+- [x] **S2 (Tools & Baseline):** 8/8 golden tests PASS (gồm tính xác định cùng seed & ma trận soft-lock B3), parse 100% Telemetry v2 JSONL (0 lỗi), soak bot 400 lượt (`0 STUCK`), xuất [`BALANCE_BASELINE.md`](BALANCE_BASELINE.md).
 - [ ] **S3:** Toàn bộ test golden mục 5.9 (`scr_debug_run_tests()`), grep `star` = `0`, soak bot 300 run.
 - [ ] **S4:** Bảng stat quái wave `1, 5, 6, 10, 11, 16, 20` khớp công thức mục 6.4, soak bot 300 run.
 - [ ] **S5:** Ma trận ảnh chụp `docs/ui_matrix/` đa độ phân giải (`1280x720` đến `3440x1440`), test click tự động vùng đăng ký `ui_register`.

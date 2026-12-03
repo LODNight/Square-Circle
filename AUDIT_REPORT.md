@@ -145,4 +145,11 @@ Sau 3 commit mã nguồn trên nhánh `s1-cleanup` (`1aabb56`, `a99ecc0`, `6591f
 | **E1, E4** | **Đã xử lý** | Thêm [`Other_3.gml`](Square&Cirlce/objects/obj_controller/Other_3.gml) (`Game End` flush telemetry `"exit"`); cache `rarity_odds_cache` & `cached_preview_text` theo `wave` trong `obj_controller`. |
 | **E6 (Dead code)** | **Đã xóa** (`1aabb56`) | Xóa `scr_draw_die`, 3 khóa `scr_loc`, `can_attack`, `spawn_time`/`cost` legacy (kèm `overriddenProperties` trên `obj_e_dark_sm`/`obj_e_dark_snake`), `obj_press`, `fnd_text_small`, và 13 sprite thừa. Quét tĩnh sau S1 xác nhận **0** hàm, khóa loc, object, font hoặc sprite thừa. |
 | **Tách hành động (`scr_actions`)** | **Đã xử lý** (`6591f3c`) | Tạo [`scr_actions.gml`](Square&Cirlce/scripts/scr_actions/scr_actions.gml) trả `{ok, reason}` cho mọi thao tác người chơi & bot S2. |
-| **Còn lại cho S2–S5** | **Theo lộ trình** | `B3` (ma trận test S2), `D1/D2/D3/D5` (Level + Awakening ở S3), `C6/E2` (UI layout & component ở S5), `E7` (tên thư mục giữ nguyên để tránh vỡ đường dẫn IDE — xem `D-S1-1`). |
+| **Còn lại cho S3–S5** | **Theo lộ trình** | `D1/D2/D3/D5` (Level + Awakening ở S3), `C6/E2` (UI layout & component ở S5), `E7` (tên thư mục giữ nguyên để tránh vỡ đường dẫn IDE — xem `D-S1-1`). |
+
+---
+
+## 8. Trạng thái Khắc phục sau Step S2 (`s2-tools`)
+
+- **`B3` (Ma trận chống soft-lock):** **Đã xử lý & xác minh tự động** trong `scr_debug_run_tests()` (`softlock_matrix_B3` — **PASS**) cùng 7 bộ test golden khác (`8/8 PASS`).
+- **Tính xác định & Soak test:** `scr_cosmetic_rand.gml` tách hoàn toàn RNG hình ảnh khỏi `global.run_seed`; `deterministic_seed_424242` khớp 100% giữa 2 lần chạy; `400/400` lượt chạy bot tự động (`200 priority` + `200 random`) đạt **`0 STUCK`** và **`0` lỗi schema Telemetry v2** (chi tiết tại [`BALANCE_BASELINE.md`](BALANCE_BASELINE.md)).

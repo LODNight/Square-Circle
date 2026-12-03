@@ -40,10 +40,10 @@ Dự án đã trải qua bước chuyển mình lớn về định hướng thi�
 
 | Nhóm tài nguyên | Số lượng | Chi tiết đã xác minh |
 | :--- | :---: | :--- |
-| **Tổng tài nguyên (Resources)** | **161** | Đăng ký trong `Square&Cirlce.yyp` (sau S1 dọn dead code) |
+| **Tổng tài nguyên (Resources)** | **164** | Đăng ký trong `Square&Cirlce.yyp` (sau S1 dọn dead code + S2 công cụ đo đạc) |
 | **Sprites** | **133** | Gồm **126 sprite Hero** (`42` Hero × `3` anim: `idle`, `run`, `attack`) + `6` sprite Enemy cũ + `spr_ground` |
 | **Objects** | **11** | `obj_controller`, hệ `obj_unit_parent`, projectile, vfx, damage text, ground (đã xóa `obj_press`) |
-| **Scripts** | **13** | Kiến trúc module hóa hoàn toàn (đã bổ sung `scr_flow`, `scr_actions`) |
+| **Scripts** | **16** | Kiến trúc module hóa hoàn toàn (đã bổ sung `scr_flow`, `scr_actions`, `scr_cosmetic_rand`, `scr_debug`, `scr_bot`) |
 | **Fonts** | **3** | `fnt_title`, `fnt_body`, `fnt_caption` (ASCII `32..127`, đã xóa `fnd_text_small`) |
 | **Rooms** | **1** | `rm_lv1` (`rm_menu` đã được gỡ tạm ở working tree để dựng lại ở Phase 4) |
 | **Sounds** | **0** | Thư mục âm thanh chưa có tài nguyên (thuộc Phase 4) |
