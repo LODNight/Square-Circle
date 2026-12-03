@@ -3,7 +3,6 @@ hp = max_hp;
 
 state = UNIT_STATE.MOVE;      // IDLE, MOVE, ATTACK, DIE
 target = noone;
-can_attack = true;
 
 base_xscale = 1;
 base_yscale = 1;

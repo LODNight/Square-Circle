@@ -30,7 +30,6 @@ function scr_loc_init(_lang = "en") {
 
         // Hero card & Ledger
         card_place: "Place on Board",
-        card_board_full: "Board Full",
         card_swap_board: "Swap on Board",
         card_cancel_swap: "Cancel Swap",
         card_feed: "Feed to Hero",
@@ -87,8 +86,6 @@ function scr_loc_init(_lang = "en") {
         banner_auto_placed: "Summoned & Placed {0} {1} ({2}/{3})",
         banner_auto_placed_pity: "Pity Roll! Placed {0} {1} ({2}/{3})",
         banner_auto_placed_rescue: "Rescue Roll! Placed {0} {1}",
-        banner_rolled: "Rolled {0} {1}",
-        banner_rolled_pity: "Pity Roll! Summoned {0} {1}",
         banner_rolled_full: "Rolled {0} {1} - Board full: Swap, Feed, or Sell",
         banner_rolled_pity_full: "Pity Roll! {0} {1} - Board full: Swap, Feed, or Sell",
         banner_swapped: "Swapped {0} onto board ({1} moved to tray)",

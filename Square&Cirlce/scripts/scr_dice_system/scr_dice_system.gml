@@ -195,8 +195,3 @@ function scr_draw_die_3d(_cx, _cy, _size, _val, _accent_col, _z, _sq_x, _sq_y, _
     draw_set_color(c_white);
     draw_set_alpha(1);
 }
-
-/// @desc Flat wrapper kept for compatibility
-function scr_draw_die(_x, _y, _size, _val, _border_col) {
-    scr_draw_die_3d(_x + _size * 0.5, _y + _size * 0.5, _size, _val, _border_col, 0, 1, 1, 0);
-}
