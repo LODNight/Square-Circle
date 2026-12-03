@@ -118,6 +118,11 @@ def compute_stats(runs: list[dict[str, Any]]) -> dict[str, Any]:
     synergy_wins = Counter()
     relic_counts = Counter()
     relic_wins = Counter()
+    awaken_offered = Counter()
+    awaken_picked = Counter()
+    awaken_wins = Counter()
+    variant_counts = Counter()
+    squad_levels: list[int] = []
 
     role_dmg = [0.0] * 6
     role_taken = [0.0] * 6
@@ -174,6 +179,27 @@ def compute_stats(runs: list[dict[str, Any]]) -> dict[str, Any]:
             relic_counts[rel] += 1
             if is_win:
                 relic_wins[rel] += 1
+
+        for off in r.get("awaken_offered", []) or []:
+            if isinstance(off, str) and off:
+                awaken_offered[off] += 1
+
+        picked_in_run = set()
+        for pk in r.get("awaken_picked", []) or []:
+            if isinstance(pk, str) and pk:
+                awaken_picked[pk] += 1
+                picked_in_run.add(pk)
+        if is_win:
+            for pk in picked_in_run:
+                awaken_wins[pk] += 1
+
+        for sq in r.get("squad", []) or []:
+            if isinstance(sq, dict):
+                if "lv" in sq:
+                    squad_levels.append(int(sq.get("lv", 1)))
+                v = sq.get("variant", "")
+                if v:
+                    variant_counts[v] += 1
 
         for hs in r.get("hero_stats", []) or []:
             role_idx = int(hs.get("role", -1))
@@ -246,6 +272,12 @@ def compute_stats(runs: list[dict[str, Any]]) -> dict[str, Any]:
         "synergy_wins": synergy_wins,
         "relic_counts": relic_counts,
         "relic_wins": relic_wins,
+        "awaken_offered": awaken_offered,
+        "awaken_picked": awaken_picked,
+        "awaken_wins": awaken_wins,
+        "variant_counts": variant_counts,
+        "avg_hero_lv": safe_mean(squad_levels),
+        "max_hero_lv": max(squad_levels) if squad_levels else 1,
         "role_dmg": role_dmg,
         "role_taken": role_taken,
         "role_heal": role_heal,
@@ -442,6 +474,24 @@ def render_markdown(
     else:
         lines.append("| *(none)* | 0 | 0.0% | 0.0% |")
     lines.append("")
+
+    if primary["awaken_picked"] or primary["awaken_offered"] or primary["variant_counts"]:
+        lines.append(f"### Awakenings & Variants (Avg End Hero Lv: {primary['avg_hero_lv']:.2f}, Max: Lv {primary['max_hero_lv']})")
+        lines.append("")
+        if primary["variant_counts"]:
+            lines.append("| Variant | End-of-Run Count |")
+            lines.append("|---------|-----------------:|")
+            for var, cnt in primary["variant_counts"].most_common():
+                lines.append(f"| `{var}` | {cnt} |")
+            lines.append("")
+        if primary["awaken_picked"]:
+            lines.append("| Upgrade ID | Offered | Picked | Pick/Offer % | Win Rate when Picked |")
+            lines.append("|------------|--------:|-------:|-------------:|---------------------:|")
+            for uid, pcnt in primary["awaken_picked"].most_common():
+                ocnt = primary["awaken_offered"].get(uid, pcnt)
+                wr = pct(primary["awaken_wins"][uid], pcnt)
+                lines.append(f"| `{uid}` | {ocnt} | {pcnt} | {pct(pcnt, ocnt):.1f}% | {wr:.1f}% |")
+            lines.append("")
 
     # Wave-by-Wave Metrics
     lines.append(f"## {sec_offset + 4}. Wave-by-Wave Combat & Economy ({primary_label})")
