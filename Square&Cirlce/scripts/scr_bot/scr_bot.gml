@@ -17,6 +17,7 @@ function scr_bot_init_from_cli(_ctrl) {
         enabled: false,
         cli_mode: false,
         run_tests_only: false,
+        dump_waves_only: false,
         mode: "priority",
         target_runs: 200,
         completed_runs: 0,
@@ -37,6 +38,9 @@ function scr_bot_init_from_cli(_ctrl) {
         if (_arg == "--run-tests") {
             global.bot.cli_mode = true;
             global.bot.run_tests_only = true;
+        } else if (_arg == "--dump-waves") {
+            global.bot.cli_mode = true;
+            global.bot.dump_waves_only = true;
         } else if (string_pos("--bot-runs=", _arg) == 1) {
             global.bot.cli_mode = true;
             global.bot.enabled = true;
@@ -242,6 +246,12 @@ function scr_bot_step(_ctrl) {
 
     if (global.bot.run_tests_only) {
         scr_debug_run_tests(_ctrl);
+        game_end();
+        return true;
+    }
+
+    if (global.bot.dump_waves_only) {
+        scr_debug_dump_waves(_ctrl);
         game_end();
         return true;
     }

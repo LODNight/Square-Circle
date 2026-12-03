@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "description": "Single source of truth mapping Square & Circle skills, upgrades, variants, relics, and synergies to 32x32 skill icons in art/icons/.",
+  "licenses": [
+    {
+      "vendor": "CraftPix.net",
+      "license_url": "https://craftpix.net/file-licenses/",
+      "packs_used": [
+        "swordsman-skills",
+        "barbarian-skills",
+        "paladin-skills",
+        "thief-skills",
+        "cryomancer-skill",
+        "pyromancer-skills",
+        "archer-skills",
+        "priest-skills",
+        "buff-skill",
+        "blacksmith-skill",
+        "debuff-skill"
+      ],
+      "notes": "CraftPix File License: permitted in commercial and non-commercial game projects; do not redistribute raw pack files as standalone assets."
+    }
+  ],
+  "skills": {
+    "cleave": "art/icons/swordsman-skills/icon1.png",
+    "bastion": "art/icons/paladin-skills/icon1.png",
+    "shadow_strike": "art/icons/thief-skills/icon1.png",
+    "arcane_nova": "art/icons/cryomancer-skill/icon1.png",
+    "volley": "art/icons/archer-skills/icon1.png",
+    "blessing": "art/icons/priest-skills/icon1.png"
+  },
+  "variants": {
+    "knight": "art/icons/paladin-skills/icon5.png",
+    "heavy_armor": "art/icons/paladin-skills/icon12.png",
+    "mercenary": "art/icons/thief-skills/icon10.png"
+  },
+  "generics": {
+    "up_gen_atk": "art/icons/buff-skill/icon1.png",
+    "up_gen_hp": "art/icons/buff-skill/icon5.png",
+    "up_gen_spd": "art/icons/buff-skill/icon9.png",
+    "up_gen_vamp": "art/icons/debuff-skill/icon4.png",
+    "up_gen_mana": "art/icons/buff-skill/icon15.png",
+    "up_gen_def": "art/icons/blacksmith-skill/icon5.png",
+    "up_fallback_atk": "art/icons/buff-skill/icon2.png"
+  },
+  "upgrades": {
+    "up_warrior_t1_wide_arc": "art/icons/swordsman-skills/icon8.png",
+    "up_warrior_t2_berserker": "art/icons/barbarian-skills/icon4.png",
+    "up_warrior_t3_twin_cleave": "art/icons/swordsman-skills/icon16.png",
+    "up_tank_t1_bulwark": "art/icons/paladin-skills/icon8.png",
+    "up_tank_t2_provoke": "art/icons/barbarian-skills/icon12.png",
+    "up_tank_t3_retaliation": "art/icons/blacksmith-skill/icon10.png",
+    "up_assassin_t1_lethal_edge": "art/icons/thief-skills/icon6.png",
+    "up_assassin_t2_afterimage": "art/icons/thief-skills/icon14.png",
+    "up_assassin_t3_reaper": "art/icons/thief-skills/icon22.png",
+    "up_mage_t1_wide_nova": "art/icons/cryomancer-skill/icon8.png",
+    "up_mage_t2_searing": "art/icons/pyromancer-skills/icon5.png",
+    "up_mage_t3_overload": "art/icons/cryomancer-skill/icon20.png",
+    "up_archer_t1_piercing_tips": "art/icons/archer-skills/icon7.png",
+    "up_archer_t2_extra_arrows": "art/icons/archer-skills/icon15.png",
+    "up_archer_t3_hunters_mark": "art/icons/archer-skills/icon24.png",
+    "up_support_t1_gentle_light": "art/icons/priest-skills/icon6.png",
+    "up_support_t2_wide_hymn": "art/icons/priest-skills/icon14.png",
+    "up_support_t3_aegis_hymn": "art/icons/priest-skills/icon22.png"
+  },
+  "relics": {
+    "extra_seat": "art/icons/buff-skill/icon20.png",
+    "war_banner": "art/icons/barbarian-skills/icon20.png",
+    "mana_crystal": "art/icons/cryomancer-skill/icon15.png",
+    "vampiric_seal": "art/icons/debuff-skill/icon12.png",
+    "loaded_die": "art/icons/thief-skills/icon30.png",
+    "merchants_ledger": "art/icons/blacksmith-skill/icon25.png"
+  },
+  "synergies": {
+    "iron_wall": "art/icons/paladin-skills/icon20.png",
+    "blade_fury": "art/icons/swordsman-skills/icon25.png",
+    "arcane_surge": "art/icons/pyromancer-skills/icon20.png",
+    "swift_hunt": "art/icons/archer-skills/icon30.png",
+    "vanguard_unity": "art/icons/buff-skill/icon28.png"
+  }
+}

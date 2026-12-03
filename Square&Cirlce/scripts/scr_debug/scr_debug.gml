@@ -281,3 +281,95 @@ function scr_debug_run_tests(_ctrl) {
 
     return (_fail == 0);
 }
+
+/// @desc Export real wave composition & scaling from scr_wave_build_queue() to telemetry/wave_dump.json
+function scr_debug_dump_waves(_ctrl) {
+    var _wave_nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 25, 30];
+    var _waves = [];
+    var _ms = global.cfg.squad_cap_milestones;
+
+    for (var wi = 0; wi < array_length(_wave_nums); wi++) {
+        var _w = _wave_nums[wi];
+        var _q = scr_wave_build_queue(_w);
+        var _is_boss = scr_wave_is_boss(_w);
+        var _act = floor(max(0, _w - 1) / 5);
+        var _gold_reward = 25 + _w * 5 + (_is_boss ? 25 : 0);
+
+        var _cap = global.cfg.squad_cap_base;
+        var _cap_unlock = false;
+        for (var m = 0; m < array_length(_ms); m++) {
+            if (_w >= _ms[m]) _cap += 1;
+            if (_w == _ms[m]) _cap_unlock = true;
+        }
+
+        var _counts = {};
+        var _order = [];
+        var _boss_key = "";
+        var _hp_mult = 1.0;
+        var _atk_mult = 1.0;
+
+        for (var i = 0; i < array_length(_q); i++) {
+            var _e = _q[i];
+            if (i == 0) {
+                _hp_mult = _e.hp_mult;
+                _atk_mult = _e.atk_mult;
+            }
+            if (_e.is_boss) {
+                _boss_key = _e.enemy_key;
+            }
+            if (!variable_struct_exists(_counts, _e.enemy_key)) {
+                _counts[$ _e.enemy_key] = 0;
+                array_push(_order, _e.enemy_key);
+            }
+            _counts[$ _e.enemy_key] += 1;
+        }
+
+        var _roster = [];
+        for (var k = 0; k < array_length(_order); k++) {
+            var _ek = _order[k];
+            var _edb = global.enemy_db[$ _ek];
+            array_push(_roster, {
+                enemy_key: _ek,
+                name: _edb.name,
+                count: _counts[$ _ek],
+                is_boss: (_ek == _boss_key)
+            });
+        }
+
+        array_push(_waves, {
+            wave: _w,
+            act: _act,
+            is_endless: (_w > global.cfg.victory_wave),
+            is_boss: _is_boss,
+            boss_key: _boss_key,
+            total_enemies: array_length(_q),
+            hp_mult: round(_hp_mult * 1000) / 1000,
+            atk_mult: round(_atk_mult * 1000) / 1000,
+            gold_reward: _gold_reward,
+            squad_cap: _cap,
+            squad_cap_unlock: _cap_unlock,
+            preview_text: scr_wave_get_preview_text(_w),
+            enemies: _roster
+        });
+    }
+
+    var _payload = {
+        schema_version: 1,
+        source: "scr_wave_build_queue",
+        victory_wave: global.cfg.victory_wave,
+        squad_cap_base: global.cfg.squad_cap_base,
+        squad_cap_milestones: global.cfg.squad_cap_milestones,
+        waves: _waves
+    };
+
+    var _dir = game_save_id + "telemetry";
+    if (!directory_exists(_dir)) directory_create(_dir);
+    var _path = _dir + "/wave_dump.json";
+    var _fh = file_text_open_write(_path);
+    if (_fh >= 0) {
+        file_text_write_string(_fh, json_stringify(_payload));
+        file_text_writeln(_fh);
+        file_text_close(_fh);
+    }
+    show_debug_message("WAVE_DUMP_PATH=" + _path);
+}
