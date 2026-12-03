@@ -61,10 +61,9 @@ if (global.game_state == GAME_STATE.VICTORY) {
     var _endless_click = (_lmb_pressed && point_in_rectangle(_mx, _my, 463, 426, 673, 482));
     var _newrun_click = (_lmb_pressed && point_in_rectangle(_mx, _my, 693, 426, 903, 482));
     if (_endless_click || keyboard_check_pressed(vk_space)) {
-        endless_mode = true;
-        open_relic_choice();
+        scr_action_continue_endless(id);
     } else if (_newrun_click || keyboard_check_pressed(ord("R"))) {
-        restart_game();
+        scr_action_restart(id);
     }
     exit;
 }
@@ -165,17 +164,7 @@ if (global.game_state == GAME_STATE.PREP) {
                     show_banner(scr_loc("banner_need_hero_to_feed"), global.ui.wax, 110);
                 }
             } else if (point_in_rectangle(_mx, _my, 862, 704, 950, 742)) {
-                if (can_sell_pending_hero()) {
-                    var _sell_g = scr_hero_get_sell_value(pending_hero);
-                    gold += _sell_g;
-                    pending_hero = undefined;
-                    pending_from_swap = false;
-                    prep_mode = PREP_MODE.NORMAL;
-                    feed_source_idx = -1;
-                    show_banner(scr_loc("banner_sold_hero", [_sell_g]), global.ui.brass_dark, 90);
-                } else {
-                    show_banner(scr_loc("banner_cannot_sell_pending"), global.ui.wax, 120);
-                }
+                scr_action_sell_pending(id);
             }
         }
         // Bottom Selected Hero Card buttons (Feed to another hero / Sell)

@@ -74,6 +74,7 @@
     {"id":{"name":"obj_vfx","path":"objects/obj_vfx/obj_vfx.yy",},},
     {"id":{"name":"rm_lv1","path":"rooms/rm_lv1/rm_lv1.yy",},},
     {"id":{"name":"global_","path":"scripts/global_/global_.yy",},},
+    {"id":{"name":"scr_actions","path":"scripts/scr_actions/scr_actions.yy",},},
     {"id":{"name":"scr_dice_system","path":"scripts/scr_dice_system/scr_dice_system.yy",},},
     {"id":{"name":"scr_display","path":"scripts/scr_display/scr_display.yy",},},
     {"id":{"name":"scr_flow","path":"scripts/scr_flow/scr_flow.yy",},},

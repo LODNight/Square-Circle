@@ -72,6 +72,9 @@ function scr_flow_check_wave_end(_ctrl) {
             } else {
                 var _new_cap = get_squad_cap();
                 scr_flow_set_state(GAME_STATE.PREP);
+                if (_new_cap > _prev_cap) {
+                    scr_action_check_auto_deploy_pending(id);
+                }
                 respawn_squad();
                 if (_new_cap > _prev_cap) {
                     show_banner(scr_loc("banner_cap_unlocked", [_reward, _new_cap]), global.ui.brass_dark, 200);
