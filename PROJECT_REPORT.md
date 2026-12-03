@@ -64,7 +64,7 @@ flowchart TD
     TRAY --> PREP
     PREP -->|Nhấn Begin Wave / Space| COMBAT["GAME_STATE.COMBAT\nVòng lặp repeat sim_speed"]
     COMBAT --> SPAWN["scr_wave_spawn_enemy\nSpawn quái theo queue"]
-    COMBAT --> UNIT["scr_unit_control_states\nMOVE / ATTACK / SKILL / DIE"]
+    COMBAT --> UNIT["scr_unit_control_states\nIDLE / MOVE / ATTACK / DIE (kèm cast Skill)"]
     UNIT --> LOGIC["scr_deal_damage & scr_tactics_cast_skill\nProjectile / VFX / Damage Text"]
     LOGIC -->|Hết Hero tại Wave thường & Còn mạng| RETRY["Mất 1 Life +10g Comeback\nQuay lại PREP"]
     RETRY --> PREP
@@ -383,11 +383,15 @@ Bảng dưới đây đối chiếu trực tiếp **11 hạng mục rủi ro** �
 | **R4** | 🔴 `P0` | 0% Âm thanh (SFX xúc xắc, chốt rarity, combat & BGM) | **Còn tồn đọng** | Thư mục `sounds/` vẫn trống; nằm trong kế hoạch **Phase 4** (`scr_audio.gml`). |
 | **R5** | 🟠 `P1` | 7 lỗi AI & Combat (chưa chạy `spr_run`, Support kẹt, Assassin chạy xuyên map, Snake méo/yếu, sai tầm đánh, thiếu Dodge text, AoE hardcode) | **Đã khắc phục** | Đã xử lý triệt để cả 7 lỗi trong `unit_function.gml`, `src_combat_logic.gml` & `scr_wave_system.gml`. |
 | **R6** | 🟠 `P1` | Thiếu chiều sâu chiến thuật (Skill, Variant, Synergy, Relic) | **Đã khắc phục (Code)** | Đã cài đặt đầy đủ qua `scr_tactics.gml` & `scr_game_data.gml`; cần playtest **Gate B** kiểm chứng độ đa dạng build. |
-| **R7** | 🟠 `P1` | Thiếu Product Shell & QoL (`rm_menu`, Save/Load `best_wave`, Pause, `1x/2x/3x`) | **Khắc phục một phần** | Đã có `1x/2x/3x` (`sim_speed`) và nút `Restart`. **Còn tồn đọng:** `rm_menu` đã xóa tạm, chưa có Pause (`Esc`), Settings, Save/Load JSON (`best_wave` vẫn reset khi `restart_game()`). |
+| **R7** | 🟠 `P1` | Thiếu Product Shell & QoL (`rm_menu`, Save/Load `best_wave`, Pause, `1x/2x/3x`) | **Khắc phục một phần** | Đã có `1x/2x/3x` (`sim_speed`) và nút `Restart` (`best_wave` có giữ giữa các run trong cùng phiên qua `Create_0.gml:610`). **Còn tồn đọng:** `rm_menu` đã xóa tạm, chưa có Pause (`Esc`), Settings, Save/Load JSON (mất `best_wave` khi thoát game). |
 | **R8** | 🟡 `P2` | Khóa cứng `1366x768`, không hỗ trợ Fullscreen/Resize | **Đã khắc phục** | Đã bật `resize_window` & `allow_fullscreen_switching`; `scr_display.gml` đồng bộ `display_set_gui_maximize`. |
 | **R9** | 🟡 `P2` | Phình VRAM / Texture Page khi nạp 42 Hero + 42 VFX | **Khắc phục một phần** | Đã tách `tg_heroes_low` và `tg_heroes_high` cho 42 Hero. Cần theo dõi thêm khi import PixelFX & Enemy art. |
 | **R10** | 🟡 `P2` | Separation $O(N^2)$ & Phụ thuộc Frame-rate | **Khắc phục một phần** | Đã tách `repeat(sim_speed)` cho combat; Separation $O(N^2)$ và Object Pooling giữ nguyên để profile ở **Phase 5** trước khi tối ưu. |
-| **R11** | 🟡 `P2` | Nợ kỹ thuật (Dead code legacy, chính tả `Square&Cirlce`, font ASCII, Git bẩn) | **Khắc phục một phần** | Đã dọn `obj_spawner`, `obj_tower_*`, `obj_a_h_*` và sửa `display_name`. Vẫn giữ tên thư mục `Square&Cirlce` / `orc_sworld`, font ASCII (`32..127`), và **working tree chưa commit**. |
+| **R11** | 🟡 `P2` | Nợ kỹ thuật (Dead code legacy, chính tả `Square&Cirlce`, font ASCII, Git bẩn) | **Khắc phục một phần** | Đã dọn `obj_spawner`, `obj_tower_*`, `obj_a_h_*`, sửa `display_name`, và chốt tag `alpha-phase3-code-complete`. Vẫn còn dead code/asset chờ xóa ở S1 (`obj_press`, `fnd_text_small`, `spr_a_h_*`), tên thư mục `Square&Cirlce` / `orc_sworld`, font ASCII (`32..127`). |
+| **R12** | 🟠 `P1` | Ít quyền kiểm soát build khi roll xúc xắc hoàn toàn ngẫu nhiên | **Mới bổ sung (Kế hoạch)** | Xem xét cơ chế giữ hoặc tung lại xúc xắc ở vòng sau nếu dữ liệu bot / Gate A cho thấy người chơi thiếu kiểm soát. |
+| **R13** | 🟠 `P1` | Thua Boss Wave là Game Over ngay bất kể số mạng (`lives_left`) còn lại | **Mới bổ sung (Kế hoạch)** | S1 thêm cờ `cfg.boss_fail_mode` (`"gameover"` mặc định) để dễ điều chỉnh sang trừ mạng ở S6 nếu cần. |
+| **R14** | 🟡 `P2` | Scale theo Act chồng lên scale wave làm DPS quái tăng ~25% ở Act 3 | **Mới bổ sung (Kế hoạch)** | Đánh giá đường cong thực tế qua bot S4 và tinh chỉnh ở S6 để tránh tăng độ khó đột ngột. |
+| **R15** | 🟡 `P2` | Ngân sách EXP của hệ thống Level 1–9 (~150–200 EXP/run, Lv 9 tốn 52 EXP) | **Mới bổ sung (Kế hoạch)** | Cần kiểm chứng tốc độ lên cấp và tần suất chạm Lv 6 / Lv 9 bằng bot mô phỏng ở S3 & S6. |
 
 ---
 
@@ -436,3 +440,6 @@ Bảng dưới đây đối chiếu trực tiếp **11 hạng mục rủi ro** �
 | **Script Render 14 Combat FX** | [`tools/build_combat_fx.py`](tools/build_combat_fx.py) | Kết xuất 14 hiệu ứng PixelFX & sinh dữ liệu catalog web |
 | **Web Art Catalog Viewer** | [`art/viewer/index.html`](art/viewer/index.html) | Trình xem trực quan 42 Hero, 14 Combat FX, Enemy & catalog PixelFX |
 | **Project Manifest GM2** | [`Square&Cirlce/Square&Cirlce.yyp`](Square&Cirlce/Square&Cirlce.yyp) | Danh sách 174 tài nguyên & 3 Texture Groups của dự án |
+| **Báo cáo Audit Tĩnh (S0)** | [`AUDIT_REPORT.md`](AUDIT_REPORT.md) | Kiểm kê tĩnh toàn bộ tài nguyên/hàm và rà soát 27 mục A1–E7 |
+| **Nhật ký Sai lệch Kế hoạch** | [`PLAN_DEVIATIONS.md`](PLAN_DEVIATIONS.md) | Ghi nhận sai lệch môi trường/quyết định mặc định qua các bước S0–S6 |
+| **Báo cáo Kiểm thử** | [`TEST_REPORT.md`](TEST_REPORT.md) | Kết quả biên dịch Igor, test golden, soak bot và kịch bản thủ công |

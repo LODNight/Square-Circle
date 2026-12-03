@@ -2,12 +2,15 @@
 art/
 backups/
 
-# GameMaker Studio 2 / backup & temp files
+# GameMaker Studio 2 / backup, telemetry & temp files
 *.old.yy
+*.old.png
 *.bak
 *.tmp
 *.log
 logs/
+telemetry/
+docs/ui_matrix/*.tmp
 
 # OS & Python cache
 Thumbs.db
