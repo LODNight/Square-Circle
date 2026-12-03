@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """
 Analyze Square & Circle Telemetry v2 JSONL runs and emit console summary
-and/or a structured Markdown balance baseline report.
+and/or a structured Markdown balance baseline report with 95% Wilson CIs,
+paired-seed A/B comparisons, and per-hero normalized role metrics.
 
 Usage:
-    python tools/analyze_runs.py priority=path1.jsonl random=path2.jsonl --markdown BALANCE_BASELINE.md --strict
+    python tools/analyze_runs.py priority_r4=p4.jsonl random_r4=r4.jsonl --pair priority_r4:random_r4 --markdown BALANCE_BASELINE.md --strict
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -18,7 +20,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-ROLE_NAMES = ["Vanguard", "Ranger", "Arcanist", "Assassin", "Bastion", "Mystic"]
+# Canonical order from global.role_keys / global.role_db in scr_game_data.gml
+ROLE_NAMES = ["Warrior", "Tank", "Assassin", "Mage", "Archer", "Support"]
 RARITY_NAMES = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"]
 THEORETICAL_3D6_PCT = [25.93, 36.57, 21.30, 11.57, 4.17, 0.46]
 BOSS_WAVES = {5, 10, 15, 20}
@@ -70,14 +73,42 @@ def safe_median(values: list[float]) -> float:
     return statistics.median(values) if values else 0.0
 
 
+def wilson_ci_95(wins: int, n: int) -> tuple[float, float, float]:
+    """Return (lower_pct, upper_pct, half_width_pp) for 95% Wilson score interval."""
+    if n <= 0:
+        return (0.0, 0.0, 0.0)
+    z = 1.959963984540054
+    p = wins / n
+    z2 = z * z
+    denom = 1.0 + z2 / n
+    center = (p + z2 / (2.0 * n)) / denom
+    margin = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)) / denom
+    lo = max(0.0, center - margin) * 100.0
+    hi = min(1.0, center + margin) * 100.0
+    return (lo, hi, (hi - lo) / 2.0)
+
+
+def exact_mcnemar_p(a_only: int, b_only: int) -> float:
+    """Two-sided exact binomial McNemar p-value for discordant pairs."""
+    k = a_only + b_only
+    if k == 0:
+        return 1.0
+    m = min(a_only, b_only)
+    tail = sum(math.comb(k, i) for i in range(m + 1)) / (2 ** k)
+    return min(1.0, 2.0 * tail)
+
+
 def compute_stats(runs: list[dict[str, Any]]) -> dict[str, Any]:
     n = len(runs)
     outcomes = Counter(r.get("outcome", "unknown") for r in runs)
     waves_reached = [int(r.get("wave_reached", 1)) for r in runs]
     total_rolls = [int(r.get("total_rolls", 0)) for r in runs]
     gold_spent_roll = [int(r.get("gold_spent_roll", 0)) for r in runs]
+    gold_end = [int(r.get("gold_end", 0)) for r in runs]
     pity_triggers = [int(r.get("pity_triggers", 0)) for r in runs]
     rescue_rolls = [int(r.get("rescue_rolls_used", 0)) for r in runs]
+    seeds = [int(r.get("seed", 0)) for r in runs]
+    seed_outcomes = {int(r.get("seed", 0)): r.get("outcome", "unknown") for r in runs}
 
     rarity_totals = [0] * 6
     role_totals = [0] * 6
@@ -185,10 +216,18 @@ def compute_stats(runs: list[dict[str, Any]]) -> dict[str, Any]:
             b["squad_size"].append(float(w.get("squad_size", 0.0)))
             b["heroes_dead"].append(float(w.get("heroes_dead", 0.0)))
 
+    ci_lo, ci_hi, ci_hw = wilson_ci_95(outcomes["victory"], n)
+
     return {
         "n": n,
+        "seeds": seeds,
+        "seed_range": f"{min(seeds)}..{max(seeds)}" if seeds else "n/a",
+        "seed_outcomes": seed_outcomes,
         "outcomes": outcomes,
         "win_rate": pct(outcomes["victory"], n),
+        "win_ci_lo": ci_lo,
+        "win_ci_hi": ci_hi,
+        "win_ci_hw": ci_hw,
         "defeat_rate": pct(outcomes["defeat"], n),
         "stuck_count": outcomes["stuck"],
         "avg_wave": safe_mean(waves_reached),
@@ -196,6 +235,7 @@ def compute_stats(runs: list[dict[str, Any]]) -> dict[str, Any]:
         "max_wave": max(waves_reached) if waves_reached else 0,
         "avg_rolls": safe_mean(total_rolls),
         "avg_gold_spent_roll": safe_mean(gold_spent_roll),
+        "avg_gold_end": safe_mean(gold_end),
         "avg_pity": safe_mean(pity_triggers),
         "avg_rescue": safe_mean(rescue_rolls),
         "rarity_totals": rarity_totals,
@@ -223,42 +263,96 @@ def render_markdown(
     title: str,
     datasets: list[tuple[str, Path, dict[str, Any], int, int]],
     combined: dict[str, Any] | None,
+    pairs: list[tuple[str, str]],
+    detail_label: str = "",
 ) -> str:
     lines: list[str] = []
     lines.append(f"# {title}")
     lines.append("")
     lines.append(f"- **Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     lines.append(f"- **Schema:** Telemetry v2 (`schema_version == 2`)")
+    lines.append("- **Canonical Roles (`global.role_db`):** `0: Warrior`, `1: Tank`, `2: Assassin`, `3: Mage`, `4: Archer`, `5: Support` *(note: `vanguard_unity` is a Synergy ID, not a Role name)*")
     total_runs = sum(d[2]["n"] for d in datasets)
     total_stuck = sum(d[2]["stuck_count"] for d in datasets)
     total_errors = sum(d[3] + d[4] for d in datasets)
     lines.append(f"- **Total Runs Analyzed:** `{total_runs}` | **Stuck Runs:** `{total_stuck}` | **Parse/Schema Errors:** `{total_errors}`")
     lines.append("")
 
-    # 1. Mode comparison summary
-    lines.append("## 1. Run Summary by Bot Mode")
+    # 1. Mode comparison summary with 95% Wilson CI & Avg End Gold
+    lines.append("## 1. Run Summary by Bot Mode (with 95% Wilson CI)")
     lines.append("")
-    lines.append("| Mode | Runs | Victory (W20) | Defeat | Stuck | Avg Wave | Median Wave | Avg Rolls | Avg Roll Gold | Avg Pity | Avg Rescue | Retry Win% |")
-    lines.append("|------|-----:|--------------:|-------:|------:|---------:|------------:|----------:|--------------:|---------:|-----------:|-----------:|")
-    rows = [(lbl, st) for lbl, _, st, _, _ in datasets]
-    if combined is not None and len(datasets) > 1:
-        rows.append(("**Combined**", combined))
-    for lbl, st in rows:
+    lines.append("| Mode | Seeds | Runs | Victory (W20) | 95% Wilson CI | Defeat | Stuck | Avg Wave | Avg Rolls | Avg Roll Gold | Avg End Gold | Retry Win% |")
+    lines.append("|------|-------|-----:|--------------:|---------------|-------:|------:|---------:|----------:|--------------:|-------------:|-----------:|")
+    for lbl, _, st, _, _ in datasets:
         v = st["outcomes"]["victory"]
         d = st["outcomes"]["defeat"]
         s = st["stuck_count"]
+        ci_str = f"[{st['win_ci_lo']:.1f}%, {st['win_ci_hi']:.1f}%] (±{st['win_ci_hw']:.1f}pp)"
         lines.append(
-            f"| {lbl} | {st['n']} | {v} ({st['win_rate']:.1f}%) | {d} ({st['defeat_rate']:.1f}%) | {s} | "
-            f"{st['avg_wave']:.2f} | {st['median_wave']:.1f} | {st['avg_rolls']:.1f} | {st['avg_gold_spent_roll']:.1f} | "
-            f"{st['avg_pity']:.2f} | {st['avg_rescue']:.2f} | {st['retry_win_rate']:.1f}% |"
+            f"| `{lbl}` | `{st['seed_range']}` | {st['n']} | {v} ({st['win_rate']:.1f}%) | {ci_str} | {d} ({st['defeat_rate']:.1f}%) | {s} | "
+            f"{st['avg_wave']:.2f} | {st['avg_rolls']:.1f} | {st['avg_gold_spent_roll']:.1f} | {st['avg_gold_end']:.1f} | {st['retry_win_rate']:.1f}% |"
+        )
+    if combined is not None and len(datasets) > 1:
+        v = combined["outcomes"]["victory"]
+        d = combined["outcomes"]["defeat"]
+        s = combined["stuck_count"]
+        ci_str = f"[{combined['win_ci_lo']:.1f}%, {combined['win_ci_hi']:.1f}%] (±{combined['win_ci_hw']:.1f}pp)"
+        lines.append(
+            f"| **All Modes Combined** | — | {combined['n']} | {v} ({combined['win_rate']:.1f}%) | {ci_str} | {d} ({combined['defeat_rate']:.1f}%) | {s} | "
+            f"{combined['avg_wave']:.2f} | {combined['avg_rolls']:.1f} | {combined['avg_gold_spent_roll']:.1f} | {combined['avg_gold_end']:.1f} | {combined['retry_win_rate']:.1f}% |"
         )
     lines.append("")
 
-    primary = combined if (combined is not None and len(datasets) > 1) else datasets[0][2]
-    primary_label = "Combined" if (combined is not None and len(datasets) > 1) else datasets[0][0]
+    # 1B. Paired-seed A/B Comparisons
+    by_label = {lbl: st for lbl, _, st, _, _ in datasets}
+    if pairs:
+        lines.append("## 2. Paired-Seed A/B Comparisons (Identical Seeds)")
+        lines.append("")
+        lines.append("| Comparison (A vs B) | Shared Seeds | A Win% | B Win% | Delta (A−B) | A-only Wins | B-only Wins | Both Win | Both Lose | Exact McNemar p |")
+        lines.append("|---------------------|-------------:|-------:|-------:|------------:|------------:|------------:|---------:|----------:|----------------:|")
+        for a_lbl, b_lbl in pairs:
+            if a_lbl not in by_label or b_lbl not in by_label:
+                continue
+            sa = by_label[a_lbl]["seed_outcomes"]
+            sb = by_label[b_lbl]["seed_outcomes"]
+            shared = sorted(set(sa.keys()) & set(sb.keys()))
+            if not shared:
+                continue
+            a_only = b_only = both_w = both_l = 0
+            for sd in shared:
+                wa = sa[sd] == "victory"
+                wb = sb[sd] == "victory"
+                if wa and wb:
+                    both_w += 1
+                elif wa and not wb:
+                    a_only += 1
+                elif not wa and wb:
+                    b_only += 1
+                else:
+                    both_l += 1
+            n_sh = len(shared)
+            pa = pct(both_w + a_only, n_sh)
+            pb = pct(both_w + b_only, n_sh)
+            pval = exact_mcnemar_p(a_only, b_only)
+            lines.append(
+                f"| `{a_lbl}` vs `{b_lbl}` | {n_sh} | {pa:.1f}% | {pb:.1f}% | {pa - pb:+.1f}pp | {a_only} | {b_only} | {both_w} | {both_l} | {pval:.4f} |"
+            )
+        lines.append("")
 
-    # 2. Death wave histogram
-    lines.append(f"## 2. Death Wave Histogram ({primary_label})")
+    if detail_label and detail_label in by_label:
+        primary = by_label[detail_label]
+        primary_label = detail_label
+    elif combined is not None and len(datasets) > 1:
+        primary = combined
+        primary_label = "All Modes Combined"
+    else:
+        primary = datasets[0][2]
+        primary_label = datasets[0][0]
+
+    sec_offset = 3 if pairs else 2
+
+    # Death wave histogram
+    lines.append(f"## {sec_offset}. Death Wave Histogram ({primary_label})")
     lines.append("")
     total_defeats = primary["outcomes"]["defeat"]
     if total_defeats == 0:
@@ -276,8 +370,8 @@ def render_markdown(
             lines.append(f"| W{w} | {wtype} | {cnt} | {share:.1f}% | `{bar}` |")
     lines.append("")
 
-    # 3. Dice Roll Distribution (Rarity & Role)
-    lines.append(f"## 3. Dice Roll Distribution ({primary_label})")
+    # Dice Roll Distribution (Rarity & Role)
+    lines.append(f"## {sec_offset + 1}. Dice Roll Distribution ({primary_label})")
     lines.append("")
     tot_rar = sum(primary["rarity_totals"])
     lines.append("### Rarity Distribution (3d6 + Pity)")
@@ -300,23 +394,30 @@ def render_markdown(
         lines.append(f"| {name} | {primary['role_totals'][i]} | {obs:.2f}% | 16.67% | {obs - 16.67:+.2f}% |")
     lines.append("")
 
-    # 4. Role Combat Contribution
-    lines.append(f"## 4. Role Combat Contribution ({primary_label}, End-of-Run Squads)")
+    # Role Combat Contribution (Normalized per hero on board + Totals)
+    lines.append(f"## {sec_offset + 2}. Role Combat Contribution — Normalized per Hero ({primary_label})")
     lines.append("")
     tot_dmg = sum(primary["role_dmg"])
-    tot_heal = sum(primary["role_heal"])
-    lines.append("| Role | Squad Appearances | Total Damage | Damage Share | Total Healing | Heal Share | Kills | Skill Casts |")
-    lines.append("|------|------------------:|-------------:|-------------:|--------------:|-----------:|------:|------------:|")
+    avg_dmg_per_hero = [
+        (primary["role_dmg"][i] / primary["role_instances"][i]) if primary["role_instances"][i] > 0 else 0.0
+        for i in range(6)
+    ]
+    sum_avg_dmg = sum(avg_dmg_per_hero)
+    lines.append("| Role | Hero Appearances | Avg Dmg / Hero | Normalized Dmg Share | Raw Total Dmg Share | Avg Heal / Hero | Avg Kills / Hero | Avg Casts / Hero |")
+    lines.append("|------|-----------------:|---------------:|---------------------:|--------------------:|----------------:|-----------------:|-----------------:|")
     for i, name in enumerate(ROLE_NAMES):
+        cnt = primary["role_instances"][i]
+        avg_h = (primary["role_heal"][i] / cnt) if cnt > 0 else 0.0
+        avg_k = (primary["role_kills"][i] / cnt) if cnt > 0 else 0.0
+        avg_c = (primary["role_casts"][i] / cnt) if cnt > 0 else 0.0
         lines.append(
-            f"| {name} | {primary['role_instances'][i]} | {primary['role_dmg'][i]:,.0f} | "
-            f"{pct(primary['role_dmg'][i], tot_dmg):.1f}% | {primary['role_heal'][i]:,.0f} | "
-            f"{pct(primary['role_heal'][i], tot_heal):.1f}% | {primary['role_kills'][i]} | {primary['role_casts'][i]} |"
+            f"| {name} | {cnt} | {avg_dmg_per_hero[i]:,.1f} | {pct(avg_dmg_per_hero[i], sum_avg_dmg):.1f}% | "
+            f"{pct(primary['role_dmg'][i], tot_dmg):.1f}% | {avg_h:,.1f} | {avg_k:.1f} | {avg_c:.1f} |"
         )
     lines.append("")
 
-    # 5. Final Synergy Activation & Relic Picks
-    lines.append(f"## 5. Final Synergies & Boss Relics ({primary_label})")
+    # Final Synergy Activation & Relic Picks
+    lines.append(f"## {sec_offset + 3}. Final Synergies & Boss Relics ({primary_label})")
     lines.append("")
     lines.append("### Synergies Active at Run End")
     lines.append("")
@@ -342,8 +443,8 @@ def render_markdown(
         lines.append("| *(none)* | 0 | 0.0% | 0.0% |")
     lines.append("")
 
-    # 6. Wave-by-Wave Metrics
-    lines.append(f"## 6. Wave-by-Wave Combat & Economy ({primary_label})")
+    # Wave-by-Wave Metrics
+    lines.append(f"## {sec_offset + 4}. Wave-by-Wave Combat & Economy ({primary_label})")
     lines.append("")
     lines.append("| Wave | Attempts | Clear % | Retries | Defeats | Avg Combat (s) | Avg Squad | Avg Heroes Dead | Avg Gold In | Avg Gold Out | Avg Gold After |")
     lines.append("|-----:|---------:|--------:|--------:|--------:|---------------:|----------:|----------------:|------------:|-------------:|---------------:|")
@@ -359,14 +460,18 @@ def render_markdown(
         )
     lines.append("")
 
-    # 7. Action Economy
-    lines.append(f"## 7. Action Economy per Run ({primary_label})")
+    # Action Economy
+    lines.append(f"## {sec_offset + 5}. Action Economy per Run (All Modes)")
     lines.append("")
-    lines.append("| Action | Total | Avg per Run |")
-    lines.append("|--------|------:|------------:|")
-    for act in ("place", "feed", "sell", "swap"):
-        tot = primary["action_totals"].get(act, 0)
-        lines.append(f"| `{act}` | {tot} | {tot / primary['n'] if primary['n'] else 0.0:.2f} |")
+    lines.append("| Mode | Place / Run | Feed / Run | Sell / Run | Swap / Run |")
+    lines.append("|------|------------:|-----------:|-----------:|-----------:|")
+    for lbl, _, st, _, _ in datasets:
+        n_m = st["n"] or 1
+        at = st["action_totals"]
+        lines.append(
+            f"| `{lbl}` | {at.get('place', 0) / n_m:.2f} | {at.get('feed', 0) / n_m:.2f} | "
+            f"{at.get('sell', 0) / n_m:.2f} | {at.get('swap', 0) / n_m:.2f} |"
+        )
     lines.append("")
 
     return "\n".join(lines)
@@ -377,7 +482,19 @@ def main() -> int:
     parser.add_argument(
         "inputs",
         nargs="+",
-        help="Input JSONL file(s), optionally prefixed with label=path (e.g. priority=runs.jsonl)",
+        help="Input JSONL file(s), optionally prefixed with label=path (e.g. priority_r4=runs.jsonl)",
+    )
+    parser.add_argument(
+        "--pair",
+        action="append",
+        default=[],
+        help="Paired-seed A/B comparison spec labelA:labelB (repeatable)",
+    )
+    parser.add_argument(
+        "--detail",
+        type=str,
+        default="",
+        help="Dataset label to use for detailed breakdown tables (defaults to combined)",
     )
     parser.add_argument("--markdown", type=str, default="", help="Write Markdown report to this path")
     parser.add_argument(
@@ -411,24 +528,22 @@ def main() -> int:
         all_runs.extend(runs)
 
     combined = compute_stats(all_runs) if len(datasets) > 1 else None
+    pairs: list[tuple[str, str]] = []
+    for pspec in args.pair:
+        if ":" in pspec:
+            a, b = pspec.split(":", 1)
+            pairs.append((a.strip(), b.strip()))
 
-    # Console summary
     for label, path, st, perr, serr in datasets:
         print(
-            f"[{label}] runs={st['n']} win={st['outcomes']['victory']} ({st['win_rate']:.1f}%) "
+            f"[{label}] seeds={st['seed_range']} runs={st['n']} win={st['outcomes']['victory']} "
+            f"({st['win_rate']:.1f}%, 95%CI [{st['win_ci_lo']:.1f}%, {st['win_ci_hi']:.1f}%]) "
             f"defeat={st['outcomes']['defeat']} stuck={st['stuck_count']} "
-            f"avg_wave={st['avg_wave']:.2f} median_wave={st['median_wave']:.1f} "
-            f"errors={perr + serr} ({path})"
-        )
-    if combined is not None:
-        print(
-            f"[COMBINED] runs={combined['n']} win={combined['outcomes']['victory']} ({combined['win_rate']:.1f}%) "
-            f"defeat={combined['outcomes']['defeat']} stuck={combined['stuck_count']} "
-            f"avg_wave={combined['avg_wave']:.2f} median_wave={combined['median_wave']:.1f}"
+            f"avg_wave={st['avg_wave']:.2f} avg_end_gold={st['avg_gold_end']:.1f} errors={perr + serr}"
         )
 
     if args.markdown:
-        md = render_markdown(args.title, datasets, combined)
+        md = render_markdown(args.title, datasets, combined, pairs, detail_label=args.detail)
         out_path = Path(args.markdown)
         out_path.write_text(md, encoding="utf-8")
         print(f"Wrote Markdown report: {out_path}")

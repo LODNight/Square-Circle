@@ -67,11 +67,21 @@
   7. `dead_owner_projectile_C3` — **PASS** (`projectile deals damage after owner death`)
   8. `simultaneous_win_loss_A2` — **PASS** (`win checked before loss`)
 
-### 3.3. Soak Test Bot (400 lượt) & Phân tích `tools/analyze_runs.py --strict`
+### 3.3. Soak Test Bot — Baseline v2 cùng bộ Seed (`1000..1099`, 700 lượt)
 
-- **Chế độ `priority` (`seed 1000..1199`, 200 lượt):** `183 Victory (91.5%)`, `17 Defeat (8.5%)`, **`0 Stuck`**, `Avg Wave 19.57`, `Median Wave 20.0`, `0` lỗi parse/schema.
-- **Chế độ `random` (`seed 2000..2199`, 200 lượt):** `180 Victory (90.0%)`, `20 Defeat (10.0%)`, **`0 Stuck`**, `Avg Wave 19.35`, `Median Wave 20.0`, `0` lỗi parse/schema.
-- **Tổng hợp (400 lượt):** `363 Victory (90.8%)`, `37 Defeat (9.2%)`, **`0 Stuck`**, `0` lỗi parse/schema — xuất đầy đủ tại [`BALANCE_BASELINE.md`](BALANCE_BASELINE.md).
+Toàn bộ 7 chế độ chạy trên **cùng bộ seed `1000..1099`** (`100` lượt/chế độ, PRNG cục bộ của bot tách biệt hoàn toàn với RNG gameplay, `0` lỗi parse/schema Telemetry v2):
+
+| Chế độ | Seeds | Runs | Victory (W20) | 95% Wilson CI | Defeat | Stuck | Avg Wave | Avg End Gold |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `priority_r2` | `1000..1099` | 100 | 52 (52.0%) | `[42.3%, 61.5%]` (±9.6pp) | 48 | 0 | 16.09 | 855.2g |
+| `priority_r4` | `1000..1099` | 100 | 94 (94.0%) | `[87.5%, 97.2%]` (±4.8pp) | 6 | 0 | 19.95 | 481.5g |
+| `priority_r6` | `1000..1099` | 100 | 95 (95.0%) | `[88.8%, 97.8%]` (±4.5pp) | 5 | 0 | 19.80 | 163.6g |
+| `priority_r8` | `1000..1099` | 100 | 95 (95.0%) | `[88.8%, 97.8%]` (±4.5pp) | 5 | 0 | 19.80 | 163.6g |
+| `priority_spend_all` | `1000..1099` | 100 | 95 (95.0%) | `[88.8%, 97.8%]` (±4.5pp) | 5 | 0 | 19.80 | 163.6g |
+| `random_r4` | `1000..1099` | 100 | 88 (88.0%) | `[80.2%, 93.0%]` (±6.4pp) | 12 | 0 | 19.59 | 517.3g |
+| `chaos` | `1000..1099` | 100 | 0 (0.0%) | `[0.0%, 3.7%]` (±1.8pp) | 97 | **3*** | 6.61 | 253.0g |
+
+- **(*) Ghi chú 3 lượt `stuck` ở `chaos`:** Phát hiện lỗi bế tắc chiến đấu thực tế (**Infinite Combat Stalemate**, tái hiện 100% ở `seed 1046`, Wave 8) khi 1 hero chống chịu cao đấu vô hạn với quái Summoner liên tục triệu hồi lính (`alive_enemies` dao động `10..15`). Toàn bộ 600 lượt còn lại đạt **`0 STUCK`**. Chi tiết đầy đủ tại [`BALANCE_BASELINE.md`](BALANCE_BASELINE.md).
 
 ---
 

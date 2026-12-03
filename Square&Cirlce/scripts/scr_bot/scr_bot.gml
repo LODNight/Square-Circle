@@ -1,3 +1,16 @@
+/// @desc Deterministic bot-local PRNG (keeps gameplay RNG stream isolated in paired A/B tests)
+function scr_bot_rng_reset(_seed) {
+    var _s = abs(floor(_seed * 16807 + 12345)) mod 2147483647;
+    if (_s <= 0) _s = 123456789;
+    global.bot.rng_state = _s;
+}
+
+function scr_bot_irandom(_max_inclusive) {
+    if (_max_inclusive <= 0) return 0;
+    global.bot.rng_state = (global.bot.rng_state * 48271) mod 2147483647;
+    return global.bot.rng_state mod (_max_inclusive + 1);
+}
+
 /// @desc Initialize bot configuration and parse CLI automation flags
 function scr_bot_init_from_cli(_ctrl) {
     global.bot = {
@@ -12,8 +25,10 @@ function scr_bot_init_from_cli(_ctrl) {
         bot_speed: 30,
         stuck_ticks: 0,
         max_stuck_ticks: 3600,
+        max_wave_ticks: 18000,
         last_sig: "",
-        started: false
+        started: false,
+        rng_state: 123456789
     };
 
     var _pc = parameter_count();
@@ -31,9 +46,14 @@ function scr_bot_init_from_cli(_ctrl) {
         } else if (string_pos("--bot-seed-base=", _arg) == 1) {
             global.bot.seed_base = floor(real(string_delete(_arg, 1, 16)));
         } else if (string_pos("--bot-max-rolls=", _arg) == 1) {
-            global.bot.max_rolls_wave = clamp(floor(real(string_delete(_arg, 1, 16))), 1, 12);
+            var _mr_str = string_lower(string_delete(_arg, 1, 16));
+            if (_mr_str == "all" || _mr_str == "spend-all" || _mr_str == "0") {
+                global.bot.max_rolls_wave = 999;
+            } else {
+                global.bot.max_rolls_wave = clamp(floor(real(_mr_str)), 1, 99);
+            }
         } else if (string_pos("--bot-speed=", _arg) == 1) {
-            global.bot.bot_speed = clamp(floor(real(string_delete(_arg, 1, 12))), 1, 200);
+            global.bot.bot_speed = clamp(floor(real(string_delete(_arg, 1, 12))), 1, 300);
         } else if (string_pos("--bot-out=", _arg) == 1) {
             global.telemetry_filename = string_delete(_arg, 1, 10);
         }
@@ -47,14 +67,78 @@ function scr_bot_init_from_cli(_ctrl) {
             if (file_exists(_out_path)) {
                 file_delete(_out_path);
             }
+            scr_bot_rng_reset(global.bot.seed_base);
             scr_action_restart(_ctrl, "", global.bot.seed_base);
             global.bot.started = true;
         }
     }
 }
 
+/// @desc Execute one chaos-policy decision during PREP (random place/feed/swap/sell/roll)
+function scr_bot_step_prep_chaos(_ctrl) {
+    with (_ctrl) {
+        if (is_rolling) {
+            scr_action_finish_roll(id);
+            return;
+        }
+
+        if (pending_hero != undefined) {
+            var _opts = [];
+            var _sq_len = array_length(squad);
+            if (_sq_len < get_squad_cap()) array_push(_opts, "place");
+            if (_sq_len > 0) array_push(_opts, "feed");
+            if (!pending_from_swap && _sq_len > 0) array_push(_opts, "swap");
+            if (can_sell_pending_hero()) array_push(_opts, "sell");
+
+            if (array_length(_opts) > 0) {
+                var _pick_act = _opts[scr_bot_irandom(array_length(_opts) - 1)];
+                if (_pick_act == "place") {
+                    scr_action_place(id);
+                    return;
+                } else if (_pick_act == "feed") {
+                    scr_action_feed_pending(id, scr_bot_irandom(_sq_len - 1));
+                    return;
+                } else if (_pick_act == "swap") {
+                    scr_action_swap(id, scr_bot_irandom(_sq_len - 1));
+                    return;
+                } else if (_pick_act == "sell") {
+                    var _sr = scr_action_sell_pending(id);
+                    if (_sr.ok) return;
+                }
+            }
+            // Fallback if chosen action couldn't execute
+            if (_sq_len < get_squad_cap()) {
+                scr_action_place(id);
+            } else if (_sq_len > 0) {
+                scr_action_feed_pending(id, 0);
+            }
+            return;
+        }
+
+        // Must roll if squad is empty or rescue roll needed
+        if (array_length(squad) == 0 || is_rescue_roll_available()) {
+            var _r0 = scr_action_roll(id);
+            if (_r0.ok) return;
+        }
+
+        // Otherwise randomly decide whether to roll again (50%) or begin wave
+        if (gold >= get_roll_cost() && rolls_this_wave < global.bot.max_rolls_wave) {
+            if (scr_bot_irandom(1) == 0) {
+                var _r1 = scr_action_roll(id);
+                if (_r1.ok) return;
+            }
+        }
+
+        scr_action_begin_wave(id);
+    }
+}
+
 /// @desc Execute one policy decision during PREP using only scr_actions.gml
 function scr_bot_step_prep(_ctrl) {
+    if (global.bot.mode == "chaos") {
+        scr_bot_step_prep_chaos(_ctrl);
+        return;
+    }
     with (_ctrl) {
         if (is_rolling) {
             scr_action_finish_roll(id);
@@ -132,8 +216,8 @@ function scr_bot_step_relic(_ctrl) {
         if (_cnt <= 0) return;
 
         var _pick = 0;
-        if (global.bot.mode == "random") {
-            _pick = irandom(_cnt - 1);
+        if (global.bot.mode == "random" || global.bot.mode == "chaos") {
+            _pick = scr_bot_irandom(_cnt - 1);
         } else {
             var _prio = ["extra_seat", "endless_seat", "war_banner", "mana_crystal", "vampiric_seal", "loaded_die", "merchants_ledger", "battle_drill", "golden_tribute"];
             var _best_rank = 999;
@@ -165,19 +249,24 @@ function scr_bot_step(_ctrl) {
     if (!global.bot.enabled) return false;
 
     if (!global.bot.started) {
+        scr_bot_rng_reset(global.bot.seed_base);
         scr_action_restart(_ctrl, "", global.bot.seed_base);
         global.bot.started = true;
     }
 
     repeat (global.bot.bot_speed) {
-        // Stuck detection across state/wave/units
+        // Stuck detection across state/wave/units AND single-wave combat timeout (summoner stalemates)
         var _sig = "";
+        var _wave_timeout = false;
         with (_ctrl) {
             _sig = string(global.game_state) + ":" + string(wave) + ":" + string(rolls_this_wave) + ":" +
                 string(array_length(squad)) + ":" + string(scr_count_alive_heroes()) + ":" + string(scr_count_alive_enemies());
+            if (global.game_state == GAME_STATE.COMBAT && (combat_ticks - telemetry.wave_start_tick) >= global.bot.max_wave_ticks) {
+                _wave_timeout = true;
+            }
         }
-        if (_sig == global.bot.last_sig) {
-            global.bot.stuck_ticks += 1;
+        if (_sig == global.bot.last_sig || _wave_timeout) {
+            global.bot.stuck_ticks = _wave_timeout ? global.bot.max_stuck_ticks : (global.bot.stuck_ticks + 1);
             if (global.bot.stuck_ticks >= global.bot.max_stuck_ticks) {
                 global.bot.completed_runs += 1;
                 global.bot.stuck_ticks = 0;
@@ -191,7 +280,9 @@ function scr_bot_step(_ctrl) {
                     else global.bot.enabled = false;
                     return true;
                 }
-                scr_action_restart(_ctrl, "stuck", global.bot.seed_base + global.bot.completed_runs);
+                var _next_seed = global.bot.seed_base + global.bot.completed_runs;
+                scr_bot_rng_reset(_next_seed);
+                scr_action_restart(_ctrl, "stuck", _next_seed);
                 continue;
             }
         } else {
@@ -228,7 +319,9 @@ function scr_bot_step(_ctrl) {
                     }
                     return true;
                 }
-                scr_action_restart(_ctrl, "", global.bot.seed_base + global.bot.completed_runs);
+                var _next_seed2 = global.bot.seed_base + global.bot.completed_runs;
+                scr_bot_rng_reset(_next_seed2);
+                scr_action_restart(_ctrl, "", _next_seed2);
                 break;
         }
     }
