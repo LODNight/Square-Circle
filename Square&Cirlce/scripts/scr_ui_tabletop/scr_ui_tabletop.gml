@@ -392,12 +392,12 @@ function scr_draw_unit_shape(_inst) {
         var _lunge = 0;
 
         if (state == UNIT_STATE.MOVE) {
-            _bob = abs(sin(current_time * 0.015 + id * 0.7)) * 3;
+            _bob = abs(sin(current_time * 0.015 + real(id) * 0.7)) * 3;
         } else if (state == UNIT_STATE.ATTACK && atk_speed > 0 && attack_timer < 24) {
             var _ap = 1 - clamp(attack_timer / 24, 0, 1);
             _lunge = sin(_ap * pi) * 7 * _dir;
         } else {
-            _bob = sin(current_time * 0.005 + id * 0.5) * 1.2;
+            _bob = sin(current_time * 0.005 + real(id) * 0.5) * 1.2;
         }
 
         var _cx = x + _lunge;
