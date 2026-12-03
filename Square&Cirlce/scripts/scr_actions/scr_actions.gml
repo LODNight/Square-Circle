@@ -44,6 +44,7 @@ function scr_action_roll(_ctrl) {
         } else {
             gold -= _cost;
             rolls_this_wave += 1;
+            scr_telemetry_record_gold_out(telemetry, _cost, true);
         }
 
         last_roll = scr_dice_roll_hero(pity_no_epic_count, team_mods.dice_sum_bonus);
@@ -62,8 +63,8 @@ function scr_action_roll(_ctrl) {
         is_rolling = true;
         roll_anim_timer = roll_anim_max;
         card_reveal_flash = 0;
-        anim_role_die = irandom_range(1, 6);
-        anim_rarity_dice = [irandom_range(1, 6), irandom_range(1, 6), irandom_range(1, 6)];
+        anim_role_die = scr_cosmetic_irandom_range(1, 6);
+        anim_rarity_dice = [scr_cosmetic_irandom_range(1, 6), scr_cosmetic_irandom_range(1, 6), scr_cosmetic_irandom_range(1, 6)];
         selected_hero_idx = -1;
         prep_mode = PREP_MODE.NORMAL;
         feed_source_idx = -1;
@@ -93,6 +94,7 @@ function scr_action_finish_roll(_ctrl) {
             _rolled.home_y = _pos.y;
 
             array_push(squad, _rolled);
+            scr_telemetry_record_action(telemetry, "place");
             selected_hero_idx = array_length(squad) - 1;
             pending_hero = undefined;
             pending_from_swap = false;
@@ -149,6 +151,7 @@ function scr_action_place(_ctrl) {
         pending_hero.home_y = _pos.y;
 
         array_push(squad, pending_hero);
+        scr_telemetry_record_action(telemetry, "place");
         selected_hero_idx = array_length(squad) - 1;
         pending_hero = undefined;
         pending_from_swap = false;
@@ -201,6 +204,7 @@ function scr_action_swap(_ctrl, _idx) {
         squad[_idx] = _new_h;
         pending_hero = _old_h;
         pending_from_swap = true;
+        scr_telemetry_record_action(telemetry, "swap");
         selected_hero_idx = _idx;
         prep_mode = PREP_MODE.NORMAL;
         feed_source_idx = -1;
@@ -228,6 +232,7 @@ function scr_action_feed_pending(_ctrl, _idx) {
 
         var _target_h = squad[_idx];
         var _res = scr_hero_absorb(_target_h, pending_hero);
+        scr_telemetry_record_action(telemetry, "feed");
 
         pending_hero = undefined;
         pending_from_swap = false;
@@ -258,6 +263,7 @@ function scr_action_feed_squad(_ctrl, _src_idx, _dst_idx) {
         var _food_h = squad[_src_idx];
         var _target_h = squad[_dst_idx];
         var _res = scr_hero_absorb(_target_h, _food_h);
+        scr_telemetry_record_action(telemetry, "feed");
 
         if (instance_exists(_food_h.inst)) {
             instance_destroy(_food_h.inst);
@@ -292,6 +298,8 @@ function scr_action_sell_squad(_ctrl, _idx) {
         var _sel_h = squad[_idx];
         var _refund = scr_hero_get_sell_value(_sel_h);
         gold += _refund;
+        scr_telemetry_record_gold_in(telemetry, _refund);
+        scr_telemetry_record_action(telemetry, "sell");
         if (instance_exists(_sel_h.inst)) {
             instance_destroy(_sel_h.inst);
         }
@@ -324,6 +332,8 @@ function scr_action_sell_pending(_ctrl) {
 
         var _sell_g = scr_hero_get_sell_value(pending_hero);
         gold += _sell_g;
+        scr_telemetry_record_gold_in(telemetry, _sell_g);
+        scr_telemetry_record_action(telemetry, "sell");
         pending_hero = undefined;
         pending_from_swap = false;
         prep_mode = PREP_MODE.NORMAL;
@@ -365,7 +375,7 @@ function scr_action_begin_wave(_ctrl) {
         wave_queue = scr_wave_build_queue(wave);
         wave_queue_idx = 0;
         wave_spawn_timer = 30;
-        telemetry.wave_start_tick = combat_ticks;
+        scr_telemetry_begin_wave(telemetry, combat_ticks, array_length(wave_queue));
 
         if (scr_wave_is_boss(wave)) {
             show_banner(scr_loc("banner_boss_warning", [wave]), global.ui.wax_boss, 150);
@@ -395,6 +405,7 @@ function scr_action_pick_relic(_ctrl, _choice_idx) {
                 break;
             case "golden_tribute":
                 gold += 60;
+                scr_telemetry_record_gold_in(telemetry, 60);
                 break;
             case "battle_drill":
                 bonus_team_atk_pct += 0.10;
@@ -429,8 +440,8 @@ function scr_action_continue_endless(_ctrl) {
     return { ok: false, reason: "no_controller" };
 }
 
-/// @desc Reset run state back to Wave 1 PREP (flushing telemetry if _outcome is provided)
-function scr_action_restart(_ctrl, _outcome = "") {
+/// @desc Reset run state back to Wave 1 PREP with optional deterministic _seed
+function scr_action_restart(_ctrl, _outcome = "", _seed = -1) {
     with (_ctrl) {
         if (_outcome != "" && (telemetry.total_rolls > 0 || wave > 1)) {
             scr_telemetry_flush_run(telemetry, _outcome, wave, endless_mode, lives_left, gold, squad, team_mods.active_synergies);
@@ -440,6 +451,13 @@ function scr_action_restart(_ctrl, _outcome = "") {
             instance_destroy();
         }
         scr_flow_cleanup_battlefield();
+
+        if (_seed >= 0) {
+            global.run_seed = _seed;
+        } else {
+            global.run_seed = scr_cosmetic_irandom_range(1, 2147483000);
+        }
+        random_set_seed(global.run_seed);
 
         best_wave = max(best_wave, wave);
         gold = global.cfg.start_gold;
@@ -455,7 +473,7 @@ function scr_action_restart(_ctrl, _outcome = "") {
         restart_confirm_timer = 0;
         cached_preview_wave = -1;
         cached_preview_text = "";
-        telemetry = scr_telemetry_new_run();
+        telemetry = scr_telemetry_new_run(global.run_seed);
 
         squad = [];
         owned_relics = [];

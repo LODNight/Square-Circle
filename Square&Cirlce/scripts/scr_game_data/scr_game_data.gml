@@ -487,7 +487,14 @@ function scr_hero_create(_role, _rarity) {
         stats: {},
         skills: [],
         buffs: [],
-        debuffs: []
+        debuffs: [],
+        combat_stats: {
+            dmg_dealt: 0,
+            dmg_taken: 0,
+            healing: 0,
+            kills: 0,
+            skill_casts: 0
+        }
     };
     scr_hero_recalc_stats(_hero);
     return _hero;

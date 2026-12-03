@@ -64,7 +64,8 @@ function scr_spawn_projectile(_owner, _target, _proj_type, _dmg_mult = 1.0, _all
         aoe_ratio: variable_instance_exists(_owner, "aoe_ratio") ? _owner.aoe_ratio : 0,
         target_type: _owner.target_type,
         is_hero: _owner.is_hero,
-        atk_range: _owner.atk_range
+        atk_range: _owner.atk_range,
+        hero_data: variable_instance_exists(_owner, "hero_data") ? _owner.hero_data : undefined
     };
     _inst.target = _target;
     _inst.tx = _target.x;
@@ -151,6 +152,9 @@ function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true,
     var _tgt_obj = _has_live ? _attacker.target_type : _atk_snap.target_type;
     var _atk_is_hero = _has_live ? _attacker.is_hero : _atk_snap.is_hero;
     var _atk_rng = _has_live ? _attacker.atk_range : _atk_snap.atk_range;
+    var _atk_hdata = _has_live
+        ? (variable_instance_exists(_attacker, "hero_data") ? _attacker.hero_data : undefined)
+        : (variable_struct_exists(_atk_snap, "hero_data") ? _atk_snap.hero_data : undefined);
 
     // 1. Dodge check with visual feedback
     if (!_ignore_dodge) {
@@ -179,6 +183,7 @@ function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true,
     var _final_dmg = max(1, round(_base_dmg * _variance));
 
     // 4. Shield absorption before HP loss
+    var _was_alive = (_target.hp > 0);
     var _had_shield = (_target.shield > 0);
     var _hp_loss = _final_dmg;
     if (_target.shield > 0) {
@@ -187,6 +192,17 @@ function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true,
         _hp_loss -= _absorbed;
     }
     _target.hp = max(0, _target.hp - _hp_loss);
+
+    // Track per-hero combat telemetry stats
+    if (_atk_is_hero && is_struct(_atk_hdata) && variable_struct_exists(_atk_hdata, "combat_stats")) {
+        _atk_hdata.combat_stats.dmg_dealt += _final_dmg;
+        if (_was_alive && _target.hp <= 0) {
+            _atk_hdata.combat_stats.kills += 1;
+        }
+    }
+    if (_target.is_hero && is_struct(_target.hero_data) && variable_struct_exists(_target.hero_data, "combat_stats")) {
+        _target.hero_data.combat_stats.dmg_taken += _final_dmg;
+    }
 
     if (_is_crit) {
         scr_spawn_damage_text(_target.x, _target.y, _final_dmg, "-", global.ui.brass, "-" + string(_final_dmg) + "!");
@@ -240,7 +256,8 @@ function scr_deal_damage(_attacker, _target, _dmg_mult = 1.0, _allow_aoe = true,
             aoe_ratio: 0,
             target_type: _tgt_obj,
             is_hero: _atk_is_hero,
-            atk_range: _atk_rng
+            atk_range: _atk_rng,
+            hero_data: _atk_hdata
         };
 
         with (_tgt_obj) {
@@ -260,7 +277,12 @@ function scr_heal_target(_healer, _target, _amount) {
     if (!instance_exists(_target) || _target.hp <= 0) return;
 
     var _amt = max(1, round(_amount));
+    var _before = _target.hp;
     _target.hp = min(_target.max_hp, _target.hp + _amt);
+    var _actual = max(0, _target.hp - _before);
+    if (instance_exists(_healer) && _healer.is_hero && is_struct(_healer.hero_data) && variable_struct_exists(_healer.hero_data, "combat_stats")) {
+        _healer.hero_data.combat_stats.healing += _actual;
+    }
 
     scr_spawn_damage_text(_target.x, _target.y, _amt, "+", global.ui.heal_green);
     scr_vfx_add(_target.x, _target.y - 20, 32, global.ui.heal_green);

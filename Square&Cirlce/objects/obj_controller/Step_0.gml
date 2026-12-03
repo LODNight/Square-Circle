@@ -93,10 +93,10 @@ if (global.game_state == GAME_STATE.PREP) {
             var _b1 = scr_dice_bounce_state(_t, 0.08);
             var _b2 = scr_dice_bounce_state(_t, 0.16);
             var _b3 = scr_dice_bounce_state(_t, 0.24);
-            anim_role_die = _b0.rolling ? irandom_range(1, 6) : last_roll.role_die;
-            anim_rarity_dice[0] = _b1.rolling ? irandom_range(1, 6) : last_roll.rarity_dice[0];
-            anim_rarity_dice[1] = _b2.rolling ? irandom_range(1, 6) : last_roll.rarity_dice[1];
-            anim_rarity_dice[2] = _b3.rolling ? irandom_range(1, 6) : last_roll.rarity_dice[2];
+            anim_role_die = _b0.rolling ? scr_cosmetic_irandom_range(1, 6) : last_roll.role_die;
+            anim_rarity_dice[0] = _b1.rolling ? scr_cosmetic_irandom_range(1, 6) : last_roll.rarity_dice[0];
+            anim_rarity_dice[1] = _b2.rolling ? scr_cosmetic_irandom_range(1, 6) : last_roll.rarity_dice[1];
+            anim_rarity_dice[2] = _b3.rolling ? scr_cosmetic_irandom_range(1, 6) : last_roll.rarity_dice[2];
         }
         if (roll_anim_timer <= 0 || (_lmb_pressed && _in_hud) || keyboard_check_pressed(ord("R"))) {
             finish_roll();

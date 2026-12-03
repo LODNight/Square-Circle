@@ -1,4 +1,11 @@
-randomize();
+scr_cosmetic_rand_init(current_time + floor(get_timer() mod 1000000));
+if (!variable_global_exists("run_seed") || global.run_seed <= 0) {
+    global.run_seed = scr_cosmetic_irandom_range(1, 2147483000);
+}
+random_set_seed(global.run_seed);
+if (!variable_global_exists("telemetry_filename")) {
+    global.telemetry_filename = "telemetry/runs.jsonl";
+}
 scr_game_data_init();
 scr_display_init();
 depth = -900;
@@ -26,7 +33,7 @@ pity_no_epic_count = 0;
 endless_mode = false;
 combat_ticks = 0;
 restart_confirm_timer = 0;
-telemetry = scr_telemetry_new_run();
+telemetry = scr_telemetry_new_run(global.run_seed);
 cached_preview_wave = -1;
 cached_preview_text = "";
 rarity_odds_cache = scr_dice_get_rarity_odds();
@@ -273,6 +280,6 @@ step_combat_tick = function() {
     scr_flow_check_wave_end(id);
 };
 
-restart_game = function(_outcome = "") {
-    return scr_action_restart(id, _outcome);
+restart_game = function(_outcome = "", _seed = -1) {
+    return scr_action_restart(id, _outcome, _seed);
 };

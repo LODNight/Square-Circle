@@ -7,5 +7,5 @@ text_color = c_white;
 prefix = "-";
 custom_text = "";
 
-// Horizontal jitter on spawn
-x += random_range(-10, 10);
+// Horizontal jitter on spawn (uses cosmetic RNG so gameplay RNG stays deterministic)
+x += scr_cosmetic_rand_range(-10, 10);

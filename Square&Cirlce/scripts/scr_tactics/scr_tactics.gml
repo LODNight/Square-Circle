@@ -333,6 +333,10 @@ function scr_tactics_build_relic_choices(_owned_relics) {
 function scr_tactics_cast_skill(_caster) {
     if (!instance_exists(_caster) || _caster.hp <= 0) return;
 
+    if (_caster.is_hero && is_struct(_caster.hero_data) && variable_struct_exists(_caster.hero_data, "combat_stats")) {
+        _caster.hero_data.combat_stats.skill_casts += 1;
+    }
+
     var _sk = global.skill_db[$ _caster.skill_id];
     var _var_id = _caster.variant;
     var _has_var = (_var_id != "" && variable_struct_exists(global.variant_db, _var_id));

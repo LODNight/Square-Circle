@@ -53,7 +53,8 @@ function scr_flow_check_wave_end(_ctrl) {
             var _reward = 25 + wave * 5 + (scr_wave_is_boss(wave) ? 25 : 0);
             var _prev_cap = get_squad_cap();
             gold += _reward;
-            scr_telemetry_record_wave(telemetry, wave, "win", _wave_ticks, _alive_h, array_length(squad), gold);
+            scr_telemetry_record_gold_in(telemetry, _reward);
+            scr_telemetry_record_wave(telemetry, wave, "win", _wave_ticks, _alive_h, squad, gold);
 
             scr_flow_cleanup_battlefield();
 
@@ -90,20 +91,21 @@ function scr_flow_check_wave_end(_ctrl) {
             scr_flow_cleanup_battlefield();
 
             if (scr_wave_is_boss(wave) && global.cfg.boss_fail_mode == "gameover") {
-                scr_telemetry_record_wave(telemetry, wave, "boss_defeat", _wave_ticks, 0, array_length(squad), gold);
+                scr_telemetry_record_wave(telemetry, wave, "boss_defeat", _wave_ticks, 0, squad, gold);
                 scr_telemetry_flush_run(telemetry, "defeat", wave, endless_mode, lives_left, gold, squad, team_mods.active_synergies);
                 scr_flow_set_state(GAME_STATE.GAME_OVER);
                 show_banner(scr_loc("banner_fallen_boss", [wave]), global.ui.wax_boss, 9999);
             } else {
                 lives_left = max(0, lives_left - 1);
                 if (lives_left <= 0) {
-                    scr_telemetry_record_wave(telemetry, wave, "defeat", _wave_ticks, 0, array_length(squad), gold);
+                    scr_telemetry_record_wave(telemetry, wave, "defeat", _wave_ticks, 0, squad, gold);
                     scr_telemetry_flush_run(telemetry, "defeat", wave, endless_mode, lives_left, gold, squad, team_mods.active_synergies);
                     scr_flow_set_state(GAME_STATE.GAME_OVER);
                     show_banner(scr_loc("banner_fallen_wave", [wave]), global.ui.wax_boss, 9999);
                 } else {
                     gold += global.cfg.comeback_gold;
-                    scr_telemetry_record_wave(telemetry, wave, "retry", _wave_ticks, 0, array_length(squad), gold);
+                    scr_telemetry_record_gold_in(telemetry, global.cfg.comeback_gold);
+                    scr_telemetry_record_wave(telemetry, wave, "retry", _wave_ticks, 0, squad, gold);
                     scr_flow_set_state(GAME_STATE.PREP);
                     rolls_this_wave = 0;
                     respawn_squad();
