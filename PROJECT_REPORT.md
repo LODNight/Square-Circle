@@ -40,11 +40,11 @@ Dự án đã trải qua bước chuyển mình lớn về định hướng thi�
 
 | Nhóm tài nguyên | Số lượng | Chi tiết đã xác minh |
 | :--- | :---: | :--- |
-| **Tổng tài nguyên (Resources)** | **174** | Đăng ký trong `Square&Cirlce.yyp` |
-| **Sprites** | **146** | Gồm **126 sprite Hero** (`42` Hero × `3` anim: `idle`, `run`, `attack`) + sprite enemy, UI, cũ |
-| **Objects** | **12** | `obj_controller`, hệ `obj_unit_parent`, projectile, vfx, damage text, ground, press |
-| **Scripts** | **11** | Kiến trúc module hóa hoàn toàn theo chức năng |
-| **Fonts** | **4** | `fnt_title`, `fnt_body`, `fnt_caption`, `fnd_text_small` (ASCII `32..127`) |
+| **Tổng tài nguyên (Resources)** | **161** | Đăng ký trong `Square&Cirlce.yyp` (sau S1 dọn dead code) |
+| **Sprites** | **133** | Gồm **126 sprite Hero** (`42` Hero × `3` anim: `idle`, `run`, `attack`) + `6` sprite Enemy cũ + `spr_ground` |
+| **Objects** | **11** | `obj_controller`, hệ `obj_unit_parent`, projectile, vfx, damage text, ground (đã xóa `obj_press`) |
+| **Scripts** | **13** | Kiến trúc module hóa hoàn toàn (đã bổ sung `scr_flow`, `scr_actions`) |
+| **Fonts** | **3** | `fnt_title`, `fnt_body`, `fnt_caption` (ASCII `32..127`, đã xóa `fnd_text_small`) |
 | **Rooms** | **1** | `rm_lv1` (`rm_menu` đã được gỡ tạm ở working tree để dựng lại ở Phase 4) |
 | **Sounds** | **0** | Thư mục âm thanh chưa có tài nguyên (thuộc Phase 4) |
 | **Texture Groups** | **3** | `Default` (UI/enemies), `tg_heroes_low` (Common/Uncommon/Rare), `tg_heroes_high` (Epic/Legendary/Mystic/Variant) |
@@ -82,12 +82,12 @@ flowchart TD
 ```text
 Square_Circle_all/
 ├── Square&Cirlce/              # Project GameMaker Studio 2 chính
-│   ├── Square&Cirlce.yyp       # Manifest tài nguyên (174 resources, 3 Texture Groups)
-│   ├── objects/                # 12 GM Objects
-│   ├── scripts/                # 11 GML Scripts module hóa
-│   ├── sprites/                # 146 GM Sprites (gồm 126 sprite 42 Hero)
+│   ├── Square&Cirlce.yyp       # Manifest tài nguyên (161 resources, 3 Texture Groups)
+│   ├── objects/                # 11 GM Objects
+│   ├── scripts/                # 13 GML Scripts module hóa
+│   ├── sprites/                # 133 GM Sprites (gồm 126 sprite 42 Hero)
 │   ├── rooms/                  # rm_lv1 (1366x768)
-│   ├── fonts/                  # fnt_title, fnt_body, fnt_caption, fnd_text_small
+│   ├── fonts/                  # fnt_title, fnt_body, fnt_caption
 │   └── options/windows/        # options_windows.yy (sharp pixel, resizable, fullscreen)
 ├── art/                        # Kho asset thô, bộ export 2x & web catalog
 │   ├── common_heroes/          # 6 Common Hero + style_contract.json + palette.hex
@@ -106,41 +106,42 @@ Square_Circle_all/
 └── PROJECT_REPORT.md           # Tài liệu báo cáo tổng hợp này
 ```
 
-### 2.3. Danh sách 11 GML Scripts
+### 2.3. Danh sách 13 GML Scripts
 
 | Script | Vai trò chính | Các hàm / dữ liệu trọng tâm |
 | :--- | :--- | :--- |
 | [`global_.gml`](Square&Cirlce/scripts/global_/global_.gml) | Khai báo toàn bộ Enum cốt lõi | `UNIT_STATE`, `GAME_STATE`, `PREP_MODE`, `HERO_ROLE`, `HERO_RARITY` |
+| [`scr_actions.gml`](Square&Cirlce/scripts/scr_actions/scr_actions.gml) | Bộ hành động người chơi & bot (`{ok, reason}`) | `scr_action_roll()`, `scr_action_finish_roll()`, `scr_action_place()`, `scr_action_check_auto_deploy_pending()`, `scr_action_swap()`, `scr_action_feed_pending()`, `scr_action_feed_squad()`, `scr_action_sell_squad()`, `scr_action_sell_pending()`, `scr_action_begin_wave()`, `scr_action_pick_relic()`, `scr_action_continue_endless()`, `scr_action_restart()`, `scr_action_cycle_speed()` |
+| [`scr_flow.gml`](Square&Cirlce/scripts/scr_flow/scr_flow.gml) | Điều phối trạng thái & kiểm tra thắng/thua wave | `scr_flow_can_transition()`, `scr_flow_set_state()`, `scr_flow_cleanup_battlefield()`, `scr_flow_check_wave_end()` |
 | [`scr_game_data.gml`](Square&Cirlce/scripts/scr_game_data/scr_game_data.gml) | Cơ sở dữ liệu cân bằng & Hero factory | `scr_game_data_init()`, `global.cfg`, `global.role_db`, `global.hero_sprite_db`, `global.rarity_db`, `global.enemy_db`, `scr_hero_create()`, `scr_hero_recalc_stats()`, `scr_hero_check_ascend()`, `scr_hero_absorb()`, `scr_hero_apply_to_instance()` |
 | [`scr_dice_system.gml`](Square&Cirlce/scripts/scr_dice_system/scr_dice_system.gml) | Logic tung xúc xắc & render xúc xắc 3D | `scr_dice_get_rarity_odds()`, `scr_dice_sum_to_rarity()`, `scr_dice_roll_hero()`, `scr_dice_bounce_state()`, `scr_draw_die_3d()` |
 | [`scr_wave_system.gml`](Square&Cirlce/scripts/scr_wave_system/scr_wave_system.gml) | Xây dựng wave, scale quái & Boss | `scr_wave_is_boss()`, `scr_wave_apply_enemy_stats()`, `scr_wave_build_queue()`, `scr_wave_get_preview_text()`, `scr_wave_spawn_enemy()`, `scr_count_alive_heroes()`, `scr_count_alive_enemies()` |
 | [`scr_tactics.gml`](Square&Cirlce/scripts/scr_tactics/scr_tactics.gml) | Skill, Variant, Synergy & Boss Relic | `scr_tactics_init()`, `scr_tactics_calc_team_mods()`, `scr_tactics_build_relic_choices()`, `scr_tactics_cast_skill()` |
-| [`src_combat_logic.gml`](Square&Cirlce/scripts/src_combat_logic/src_combat_logic.gml) | Sát thương, giáp, né, khiên, đạn & VFX | `scr_spawn_vfx()`, `scr_spawn_projectile()`, `scr_deal_damage()`, `scr_heal_target()`, `scr_damage_text_step()` |
+| [`src_combat_logic.gml`](Square&Cirlce/scripts/src_combat_logic/src_combat_logic.gml) | Sát thương, giáp, né, khiên, đạn & VFX | `scr_spawn_damage_text()`, `scr_spawn_vfx()`, `scr_spawn_projectile()`, `scr_deal_damage()`, `scr_heal_target()`, `scr_damage_text_step()` |
 | [`unit_function.gml`](Square&Cirlce/scripts/unit_function/unit_function.gml) | AI tìm mục tiêu & State Machine đơn vị | `scr_unit_find_target()`, `scr_unit_control_states()`, `scr_unit_state_move()`, `scr_unit_state_attack()`, `scr_unit_state_die()` |
 | [`scr_ui_tabletop.gml`](Square&Cirlce/scripts/scr_ui_tabletop/scr_ui_tabletop.gml) | Bảng màu Tabletop & vẽ UI/Shape | `scr_ui_palette()`, `scr_ui_draw_wood_panel()`, `scr_ui_draw_felt_tray()`, `scr_ui_draw_hp_bar()`, `scr_draw_unit_shape()` |
 | [`scr_display.gml`](Square&Cirlce/scripts/scr_display/scr_display.gml) | Đồng bộ độ phân giải, resize & fullscreen | `scr_display_init()`, `scr_display_sync_gui()`, `scr_display_update()` |
 | [`scr_loc.gml`](Square&Cirlce/scripts/scr_loc/scr_loc.gml) | Quản lý chuỗi ngôn ngữ UI | `scr_loc_init("en")`, `scr_loc(_key, _args)` |
 | [`scr_telemetry.gml`](Square&Cirlce/scripts/scr_telemetry/scr_telemetry.gml) | Ghi log playtest JSONL tự động | `scr_telemetry_new_run()`, `scr_telemetry_record_roll()`, `scr_telemetry_record_relic()`, `scr_telemetry_record_wave()`, `scr_telemetry_flush_run()` |
 
-### 2.4. Danh sách 12 GM Objects & Tài sản Legacy đã dọn
+### 2.4. Danh sách 11 GM Objects & Tài sản Legacy đã dọn
 
 | Object | Vai trò trong kiến trúc hiện tại |
 | :--- | :--- |
-| `obj_controller` | Bộ não trung tâm (`depth = -900`): quản lý kinh tế, `squad`, roll xúc xắc, drag-drop, tiến trình wave, tốc độ `sim_speed`, HUD tabletop, Relic/Victory/Game Over modal và telemetry. |
+| `obj_controller` | Bộ não trung tâm (`depth = -900`): quản lý kinh tế, `squad`, roll xúc xắc, drag-drop, tiến trình wave, tốc độ `sim_speed`, HUD tabletop, Relic/Victory/Game Over modal và telemetry (gồm `Other_3.gml` flush khi đóng app). |
 | `obj_unit_parent` | Lớp cha của toàn bộ unit trên sân: giữ state machine, chỉ số combat, thanh HP/Shield/Mana, status dots và boss telegraph ring. |
 | `obj_player_unit` | Kế thừa `obj_unit_parent`, đại diện cho Hero phe người chơi (`is_hero = true`, `side = 1`). |
 | `obj_enemy_unit` | Kế thừa `obj_unit_parent`, lớp cha của quái và cũng là object trực tiếp cho các quái vẽ hình học mới (`Goblin Archer`, `Orc Brute`, `Iron Warlord`, `Dread Overlord`). |
 | `obj_e_orc_sworld` | Enemy Orc cận chiến (kế thừa `obj_enemy_unit`, dùng sprite cũ). |
 | `obj_e_dark_sm` | Enemy Dark Summoner tầm xa (kế thừa `obj_enemy_unit`, bắn `dark_bolt` và gọi 2 `obj_e_dark_snake`). |
 | `obj_e_dark_snake` | Enemy Snake tốc độ cao (kế thừa `obj_enemy_unit`, được scale chuẩn hóa qua `scr_wave_apply_enemy_stats()`). |
-| `obj_projectile` | Đạn định hướng (`arrow`, `orb`, `heal`, `dark_bolt`), hỗ trợ xuyên giáp, AoE khi chạm đích và hồi máu. |
+| `obj_projectile` | Đạn định hướng (`arrow`, `orb`, `heal`, `dark_bolt`), mang `atk_snap` để xử lý sát thương ngay cả khi chủ thể đã chết giữa đường bay. |
 | `obj_vfx` | Hiệu ứng hình học trong bản Alpha (`slash`, `impact`, `arcane`, `heal`, `boss_slam`, `ring`). |
 | `obj_damage_text` | Chữ nổi sát thương, chí mạng (`-X!`), hồi máu (`+X`), `"DODGE"` và tên skill/boss ability. |
 | `obj_ground` | Vẽ bàn chiến đấu Tabletop, thảm nỉ và vòng tròn triệu hồi (`Draw_0.gml`). |
-| `obj_press` | Object UI cũ của `rm_menu` (hiệu ứng lắc `dsin` và chuyển `rm_lv1`), hiện giữ lại chờ dựng lại `rm_menu` ở Phase 4. |
 
 > [!NOTE]
-> **Dọn dẹp Legacy đã thực hiện:** Đã gỡ `obj_spawner`, `src_spawner_manager`, `obj_tower_player`, `obj_tower_enemy`, và các object `obj_a_h_*` (chỉ giữ lại các sprite `spr_a_h_*` cũ nếu cần tham chiếu ngược). `rm_menu` hiện đã được gỡ tạm khỏi `Square&Cirlce.yyp` để xây dựng lại bài bản ở Phase 4.
+> **Dọn dẹp Legacy đã thực hiện:** Đã gỡ `obj_spawner`, `src_spawner_manager`, `obj_tower_player`, `obj_tower_enemy`, `obj_a_h_*`, `obj_press`, `fnd_text_small` và toàn bộ 13 sprite legacy (`spr_a_h_*`, `spr_tower_*`, `spr_main_content`). `rm_menu` hiện đã được gỡ tạm khỏi `Square&Cirlce.yyp` để xây dựng lại bài bản ở Phase 4.
 
 ### 2.5. Enums & Cấu hình Toàn cục (`global.cfg`)
 
@@ -150,11 +151,9 @@ Square_Circle_all/
   - `PREP_MODE`: `NORMAL`, `FEED`, `FEED_SQUAD`, `SWAP`
   - `HERO_ROLE`: `WARRIOR`, `TANK`, `ASSASSIN`, `MAGE`, `ARCHER`, `SUPPORT`
   - `HERO_RARITY`: `COMMON`, `UNCOMMON`, `RARE`, `EPIC`, `LEGENDARY`, `MYSTIC`
-- **Hằng số cân bằng `global.cfg` ([`scr_game_data.gml`](Square&Cirlce/scripts/scr_game_data/scr_game_data.gml#L12-L25)):**
-  - `start_gold`: `50` | `max_lives`: `3` | `base_roll_cost`: `10` | `roll_cost_step`: `5`
-  - `squad_cap_base`: `4` | `squad_cap_milestones`: `[3, 6, 10, 14]` | `victory_wave`: `20`
-  - `comeback_gold`: `10` | `rescue_rolls_max`: `2` | `pity_epic_threshold`: `10`
-  - `defense_k`: `100` | `sim_speed_levels`: `[1, 2, 3]`
+- **Hằng số cân bằng & hệ thống `global.cfg` ([`scr_game_data.gml`](Square&Cirlce/scripts/scr_game_data/scr_game_data.gml#L13-L48)):**
+  - Kinh tế & vòng lặp: `start_gold`: `50` | `max_lives`: `3` | `base_roll_cost`: `10` | `roll_cost_step`: `5` | `squad_cap_base`: `4` | `squad_cap_milestones`: `[3, 6, 10, 14]` | `victory_wave`: `20` | `boss_fail_mode`: `"gameover"` | `comeback_gold`: `10` | `rescue_rolls_max`: `2` | `pity_epic_threshold`: `10` | `defense_k`: `100` | `sim_speed_levels`: `[1, 2, 3]`.
+  - Hằng số combat, status, arena & trần instance (bổ sung ở S1): `mana_gain_attack`: `22` | `mana_gain_hurt`: `8` | `slow_move_mult`: `0.6` | `slow_cd_mult`: `0.7` | `haste_cd_mult`: `1.3` | `burn_tick_interval`: `30` | `arena_min_x/max_x/min_y/max_y`: `48 / 1318 / 175 / 545` | `assassin_target_max_x`: `1260` | `shadow_step_offset_x/min_x/max_x`: `24 / 64 / 1300` | `boss_ability_every_n`: `3` | `boss_telegraph_ticks`: `45` | `shield_cap_ratio`: `0.6` | `heavy_armor_shield_cap_ratio`: `0.75` | `max_vfx`: `80` | `max_damage_text`: `60` | `max_projectiles`: `120` | `max_ring_vfx`: `40`.
 
 ---
 
@@ -366,8 +365,8 @@ flowchart LR
 | **Phase 5** | Cân bằng bằng dữ liệu, Tối ưu & QA | **Chưa bắt đầu** | Cần phân tích `telemetry/runs.jsonl` để tune vàng/sao/giáp/Boss Wave 20, profile FPS/VRAM ở Wave 15–20 tốc độ `3x`, test đa độ phân giải (`1280x720`, `1920x1080`, `2560x1440`), `Alt+Tab`, spam click. |
 | **Thương mại** | Ra mắt công chúng (Steam, Demo, Full Art) | **Hoãn sau Gate B** | Hoãn Compendium trong game, đa ngôn ngữ Tiếng Việt hoàn chỉnh, Steamworks, Demo, Marketing theo nguyên tắc của [`ROADMAP_ALPHA.md`](ROADMAP_ALPHA.md). |
 
-> [!WARNING]
-> **Lưu ý trạng thái Git hiện tại:** Toàn bộ code của Phase 1–3, 126 sprite Hero và việc gỡ `rm_menu` hiện đang nằm ở **working tree chưa commit** (sau mốc `eda5d70`). Cần review và commit một mốc mới (ví dụ `alpha-phase3-code-complete`) trước khi bước vào Phase 4.
+> [!NOTE]
+> **Trạng thái Git hiện tại:** Đã chốt mốc Phase 3 tại tag `alpha-phase3-code-complete` (`b9d19da` trên `main`), hoàn thành audit tĩnh **S0** (`s0-audit`) và dọn nợ / sửa `Fix-now` **S1** (`s1-cleanup`: `1aabb56`, `a99ecc0`, `6591f3c`). Sẵn sàng bước vào **S2 (Công cụ đo & Bot)**.
 
 ---
 
@@ -387,9 +386,9 @@ Bảng dưới đây đối chiếu trực tiếp **11 hạng mục rủi ro** �
 | **R8** | 🟡 `P2` | Khóa cứng `1366x768`, không hỗ trợ Fullscreen/Resize | **Đã khắc phục** | Đã bật `resize_window` & `allow_fullscreen_switching`; `scr_display.gml` đồng bộ `display_set_gui_maximize`. |
 | **R9** | 🟡 `P2` | Phình VRAM / Texture Page khi nạp 42 Hero + 42 VFX | **Khắc phục một phần** | Đã tách `tg_heroes_low` và `tg_heroes_high` cho 42 Hero. Cần theo dõi thêm khi import PixelFX & Enemy art. |
 | **R10** | 🟡 `P2` | Separation $O(N^2)$ & Phụ thuộc Frame-rate | **Khắc phục một phần** | Đã tách `repeat(sim_speed)` cho combat; Separation $O(N^2)$ và Object Pooling giữ nguyên để profile ở **Phase 5** trước khi tối ưu. |
-| **R11** | 🟡 `P2` | Nợ kỹ thuật (Dead code legacy, chính tả `Square&Cirlce`, font ASCII, Git bẩn) | **Khắc phục một phần** | Đã dọn `obj_spawner`, `obj_tower_*`, `obj_a_h_*`, sửa `display_name`, và chốt tag `alpha-phase3-code-complete`. Vẫn còn dead code/asset chờ xóa ở S1 (`obj_press`, `fnd_text_small`, `spr_a_h_*`), tên thư mục `Square&Cirlce` / `orc_sworld`, font ASCII (`32..127`). |
+| **R11** | 🟡 `P2` | Nợ kỹ thuật (Dead code legacy, chính tả `Square&Cirlce`, font ASCII, Git bẩn) | **Đã dọn ở S1** | Đã xóa `obj_press`, `fnd_text_small`, `scr_draw_die`, 13 sprite thừa, 3 khóa loc, `can_attack`/`spawn_time`/`cost` (commit `1aabb56`) và chốt baseline S0/S1. Còn tên thư mục `Square&Cirlce` / `orc_sworld` (`Defer`) và font ASCII (`32..127`). |
 | **R12** | 🟠 `P1` | Ít quyền kiểm soát build khi roll xúc xắc hoàn toàn ngẫu nhiên | **Mới bổ sung (Kế hoạch)** | Xem xét cơ chế giữ hoặc tung lại xúc xắc ở vòng sau nếu dữ liệu bot / Gate A cho thấy người chơi thiếu kiểm soát. |
-| **R13** | 🟠 `P1` | Thua Boss Wave là Game Over ngay bất kể số mạng (`lives_left`) còn lại | **Mới bổ sung (Kế hoạch)** | S1 thêm cờ `cfg.boss_fail_mode` (`"gameover"` mặc định) để dễ điều chỉnh sang trừ mạng ở S6 nếu cần. |
+| **R13** | 🟠 `P1` | Thua Boss Wave là Game Over ngay bất kể số mạng (`lives_left`) còn lại | **Đã chuẩn bị cờ (S1)** | Đã thêm `global.cfg.boss_fail_mode` (`"gameover"` mặc định) để dễ chuyển sang trừ mạng ở S6 nếu số liệu yêu cầu. |
 | **R14** | 🟡 `P2` | Scale theo Act chồng lên scale wave làm DPS quái tăng ~25% ở Act 3 | **Mới bổ sung (Kế hoạch)** | Đánh giá đường cong thực tế qua bot S4 và tinh chỉnh ở S6 để tránh tăng độ khó đột ngột. |
 | **R15** | 🟡 `P2` | Ngân sách EXP của hệ thống Level 1–9 (~150–200 EXP/run, Lv 9 tốn 52 EXP) | **Mới bổ sung (Kế hoạch)** | Cần kiểm chứng tốc độ lên cấp và tần suất chạm Lv 6 / Lv 9 bằng bot mô phỏng ở S3 & S6. |
 

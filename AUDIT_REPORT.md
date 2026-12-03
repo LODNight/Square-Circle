@@ -130,3 +130,19 @@ Tất cả các mục dưới đây đã được kiểm tra bằng quét tĩnh 
 | **5** | Chưa có Pause; `Esc` chỉ hủy Feed/Swap | Đúng (`Step_0.gml:115-122`): `Esc` chỉ hủy `prep_mode` hoặc bỏ chọn hero; không hoạt động trong `COMBAT`. | **Đúng** |
 | **6** | Nút vô hiệu không nói lý do | Đúng (`Draw_64.gml:287, 370-372, 434-438`): Nút chỉ đổi màu xám, không có tooltip giải thích tại sao bị khóa (ngoại trừ `Begin Wave` có subtext ngắn khi trống squad). | **Đúng** |
 | **7** | Trận đông đơn vị khó đọc | Đúng về mặt cơ chế (`obj_damage_text` không có trần và không gộp số; không có Squad strip theo dõi hero sống/chết khi đứng chồng nhau). Sẽ chụp ảnh xác minh ở S5 bước 7.0. | **Đúng (chờ ảnh)** |
+
+---
+
+## 7. Trạng thái Khắc phục sau Step S1 (`s1-cleanup`)
+
+Sau 3 commit mã nguồn trên nhánh `s1-cleanup` (`1aabb56`, `a99ecc0`, `6591f3c`), toàn bộ hạng mục `Fix-now` đã được xử lý:
+
+| Nhóm mục Audit | Trạng thái sau S1 | Bằng chứng / Ghi chú |
+| :--- | :---: | :--- |
+| **A1, A2 (`P0`), A3, A4** | **Đã xử lý** | Tạo [`scr_flow.gml`](Square&Cirlce/scripts/scr_flow/scr_flow.gml) (`scr_flow_set_state`, `scr_flow_cleanup_battlefield`, `scr_flow_check_wave_end` kiểm thắng trước thua, làm rỗng `global.vfx_list` và thêm `cfg.boss_fail_mode: "gameover"`). |
+| **B2, B5** | **Đã xử lý** | `scr_action_roll` bỏ qua cập nhật `pity_no_epic_count` khi là Rescue Roll; thêm `scr_action_check_auto_deploy_pending` khi tăng `squad_cap`. |
+| **C1, C2, C3 (`P0`), C4, C5** | **Đã xử lý** | `scr_spawn_projectile` snapshot `atk_snap` giúp đạn tiếp tục gây sát thương & VFX khi chủ thể chết; `scr_deal_damage` có guard `_has_live/_atk_snap` và ghi rõ thứ tự xử lý; `taunt_target.state == UNIT_STATE.DIE` được kiểm tra; thêm trần `max_vfx`, `max_damage_text`, `max_projectiles`, `max_ring_vfx` và đưa hằng số skill/boss/status vào `global.cfg` / `*_db`. |
+| **E1, E4** | **Đã xử lý** | Thêm [`Other_3.gml`](Square&Cirlce/objects/obj_controller/Other_3.gml) (`Game End` flush telemetry `"exit"`); cache `rarity_odds_cache` & `cached_preview_text` theo `wave` trong `obj_controller`. |
+| **E6 (Dead code)** | **Đã xóa** (`1aabb56`) | Xóa `scr_draw_die`, 3 khóa `scr_loc`, `can_attack`, `spawn_time`/`cost` legacy (kèm `overriddenProperties` trên `obj_e_dark_sm`/`obj_e_dark_snake`), `obj_press`, `fnd_text_small`, và 13 sprite thừa. Quét tĩnh sau S1 xác nhận **0** hàm, khóa loc, object, font hoặc sprite thừa. |
+| **Tách hành động (`scr_actions`)** | **Đã xử lý** (`6591f3c`) | Tạo [`scr_actions.gml`](Square&Cirlce/scripts/scr_actions/scr_actions.gml) trả `{ok, reason}` cho mọi thao tác người chơi & bot S2. |
+| **Còn lại cho S2–S5** | **Theo lộ trình** | `B3` (ma trận test S2), `D1/D2/D3/D5` (Level + Awakening ở S3), `C6/E2` (UI layout & component ở S5), `E7` (tên thư mục giữ nguyên để tránh vỡ đường dẫn IDE — xem `D-S1-1`). |
