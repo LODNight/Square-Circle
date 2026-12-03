@@ -1,5 +1,3 @@
-alpha -= 0.02;
-
-if (alpha <= 0){
-	instance_destroy();
+if (!instance_exists(obj_controller)) {
+    scr_damage_text_step();
 }

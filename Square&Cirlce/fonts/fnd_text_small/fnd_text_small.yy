@@ -136,8 +136,8 @@
   "maintainGms1Font":false,
   "name":"fnd_text_small",
   "parent":{
-    "name":"Square&Cirlce",
-    "path":"Square&Cirlce.yyp",
+    "name":"Fonts",
+    "path":"folders/Fonts.yy",
   },
   "pointRounding":0,
   "ranges":[

@@ -1,5 +1,4 @@
-/// @description Insert description here
-// You can write your code in this editor
+scr_display_update();
 
 // Hiệu ứng lắc nhẹ lên xuống
 y = ystart + dsin(current_time / 3) * 5;

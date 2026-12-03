@@ -1,19 +1,44 @@
-/// @desc Initialize global role, rarity databases, tabletop palette, and shared state
+/// @desc Initialize global role, rarity, enemy databases, config, localization, and shared state
 function scr_game_data_init() {
     scr_ui_palette();
+    scr_loc_init("en");
+    scr_tactics_init();
+
     global.game_state = GAME_STATE.PREP;
+    global.sim_speed = 1;
     global.next_hero_uid = 1;
     global.vfx_list = [];
+
+    global.cfg = {
+        start_gold: 50,
+        max_lives: 3,
+        base_roll_cost: 10,
+        roll_cost_step: 5,
+        squad_cap_base: 4,
+        squad_cap_milestones: [3, 6, 10, 14],
+        victory_wave: 20,
+        comeback_gold: 10,
+        rescue_rolls_max: 2,
+        pity_epic_threshold: 10,
+        defense_k: 100,
+        sim_speed_levels: [1, 2, 3]
+    };
+
+    global.role_keys = ["warrior", "tank", "assassin", "mage", "archer", "support"];
+    global.rarity_keys = ["common", "uncommon", "rare", "epic", "legendary", "mystic"];
 
     global.role_db = [
         {
             id: HERO_ROLE.WARRIOR,
             name: "Warrior",
             short: "War",
+            skill_id: "cleave",
             frontline: true,
-            spr_idle: spr_a_h_sword_i,
-            spr_attack: spr_a_h_sword_atk,
+            spr_idle: spr_h_common_warrior_idle,
+            spr_run: spr_h_common_warrior_run,
+            spr_attack: spr_h_common_warrior_attack,
             tint: c_white,
+            unit_radius: 22,
             max_hp: 130,
             atk_damage: 18,
             defense: 8,
@@ -30,10 +55,13 @@ function scr_game_data_init() {
             id: HERO_ROLE.TANK,
             name: "Tank",
             short: "Tnk",
+            skill_id: "bastion",
             frontline: true,
-            spr_idle: spr_a_h_shield_i,
-            spr_attack: spr_a_h_shield_atk,
+            spr_idle: spr_h_common_tank_idle,
+            spr_run: spr_h_common_tank_run,
+            spr_attack: spr_h_common_tank_attack,
             tint: c_white,
+            unit_radius: 24,
             max_hp: 240,
             atk_damage: 10,
             defense: 18,
@@ -50,10 +78,13 @@ function scr_game_data_init() {
             id: HERO_ROLE.ASSASSIN,
             name: "Assassin",
             short: "Asn",
+            skill_id: "shadow_strike",
             frontline: true,
-            spr_idle: spr_a_h_axe_i,
-            spr_attack: spr_a_h_axe_atk,
-            tint: make_color_rgb(245, 198, 168),
+            spr_idle: spr_h_common_assassin_idle,
+            spr_run: spr_h_common_assassin_run,
+            spr_attack: spr_h_common_assassin_attack,
+            tint: c_white,
+            unit_radius: 20,
             max_hp: 95,
             atk_damage: 26,
             defense: 4,
@@ -70,10 +101,13 @@ function scr_game_data_init() {
             id: HERO_ROLE.MAGE,
             name: "Mage",
             short: "Mag",
+            skill_id: "arcane_nova",
             frontline: false,
-            spr_idle: spr_a_h_spear_i,
-            spr_attack: spr_a_h_spear_atk,
-            tint: make_color_rgb(198, 165, 232),
+            spr_idle: spr_h_common_mage_idle,
+            spr_run: spr_h_common_mage_run,
+            spr_attack: spr_h_common_mage_attack,
+            tint: c_white,
+            unit_radius: 20,
             max_hp: 90,
             atk_damage: 20,
             defense: 4,
@@ -90,10 +124,13 @@ function scr_game_data_init() {
             id: HERO_ROLE.ARCHER,
             name: "Archer",
             short: "Arc",
+            skill_id: "volley",
             frontline: false,
-            spr_idle: spr_a_h_archer_i,
-            spr_attack: spr_a_h_archer_atk,
+            spr_idle: spr_h_common_archer_idle,
+            spr_run: spr_h_common_archer_run,
+            spr_attack: spr_h_common_archer_attack,
             tint: c_white,
+            unit_radius: 20,
             max_hp: 85,
             atk_damage: 22,
             defense: 3,
@@ -110,10 +147,13 @@ function scr_game_data_init() {
             id: HERO_ROLE.SUPPORT,
             name: "Support",
             short: "Sup",
+            skill_id: "blessing",
             frontline: false,
-            spr_idle: spr_a_h_shield_i,
-            spr_attack: spr_a_h_shield_atk,
-            tint: make_color_rgb(165, 224, 185),
+            spr_idle: spr_h_common_support_idle,
+            spr_run: spr_h_common_support_run,
+            spr_attack: spr_h_common_support_attack,
+            tint: c_white,
+            unit_radius: 20,
             max_hp: 110,
             atk_damage: 16,
             defense: 6,
@@ -127,6 +167,58 @@ function scr_game_data_init() {
             trait: "Mends wounded allies"
         }
     ];
+
+    // Direct sprite asset map for all 42 heroes (keeps assets preserved by option_remove_unused_assets)
+    global.hero_sprite_db = {
+        common_warrior:        { spr_idle: spr_h_common_warrior_idle,        spr_run: spr_h_common_warrior_run,        spr_attack: spr_h_common_warrior_attack },
+        common_tank:           { spr_idle: spr_h_common_tank_idle,           spr_run: spr_h_common_tank_run,           spr_attack: spr_h_common_tank_attack },
+        common_assassin:       { spr_idle: spr_h_common_assassin_idle,       spr_run: spr_h_common_assassin_run,       spr_attack: spr_h_common_assassin_attack },
+        common_mage:           { spr_idle: spr_h_common_mage_idle,           spr_run: spr_h_common_mage_run,           spr_attack: spr_h_common_mage_attack },
+        common_archer:         { spr_idle: spr_h_common_archer_idle,         spr_run: spr_h_common_archer_run,         spr_attack: spr_h_common_archer_attack },
+        common_support:        { spr_idle: spr_h_common_support_idle,        spr_run: spr_h_common_support_run,        spr_attack: spr_h_common_support_attack },
+
+        uncommon_warrior:      { spr_idle: spr_h_uncommon_warrior_idle,      spr_run: spr_h_uncommon_warrior_run,      spr_attack: spr_h_uncommon_warrior_attack },
+        uncommon_tank:         { spr_idle: spr_h_uncommon_tank_idle,         spr_run: spr_h_uncommon_tank_run,         spr_attack: spr_h_uncommon_tank_attack },
+        uncommon_assassin:     { spr_idle: spr_h_uncommon_assassin_idle,     spr_run: spr_h_uncommon_assassin_run,     spr_attack: spr_h_uncommon_assassin_attack },
+        uncommon_mage:         { spr_idle: spr_h_uncommon_mage_idle,         spr_run: spr_h_uncommon_mage_run,         spr_attack: spr_h_uncommon_mage_attack },
+        uncommon_archer:       { spr_idle: spr_h_uncommon_archer_idle,       spr_run: spr_h_uncommon_archer_run,       spr_attack: spr_h_uncommon_archer_attack },
+        uncommon_support:      { spr_idle: spr_h_uncommon_support_idle,      spr_run: spr_h_uncommon_support_run,      spr_attack: spr_h_uncommon_support_attack },
+
+        rare_warrior:          { spr_idle: spr_h_rare_warrior_idle,          spr_run: spr_h_rare_warrior_run,          spr_attack: spr_h_rare_warrior_attack },
+        rare_tank:             { spr_idle: spr_h_rare_tank_idle,             spr_run: spr_h_rare_tank_run,             spr_attack: spr_h_rare_tank_attack },
+        rare_assassin:         { spr_idle: spr_h_rare_assassin_idle,         spr_run: spr_h_rare_assassin_run,         spr_attack: spr_h_rare_assassin_attack },
+        rare_mage:             { spr_idle: spr_h_rare_mage_idle,             spr_run: spr_h_rare_mage_run,             spr_attack: spr_h_rare_mage_attack },
+        rare_archer:           { spr_idle: spr_h_rare_archer_idle,           spr_run: spr_h_rare_archer_run,           spr_attack: spr_h_rare_archer_attack },
+        rare_support:          { spr_idle: spr_h_rare_support_idle,          spr_run: spr_h_rare_support_run,          spr_attack: spr_h_rare_support_attack },
+
+        epic_warrior:          { spr_idle: spr_h_epic_warrior_idle,          spr_run: spr_h_epic_warrior_run,          spr_attack: spr_h_epic_warrior_attack },
+        epic_tank:             { spr_idle: spr_h_epic_tank_idle,             spr_run: spr_h_epic_tank_run,             spr_attack: spr_h_epic_tank_attack },
+        epic_assassin:         { spr_idle: spr_h_epic_assassin_idle,         spr_run: spr_h_epic_assassin_run,         spr_attack: spr_h_epic_assassin_attack },
+        epic_mage:             { spr_idle: spr_h_epic_mage_idle,             spr_run: spr_h_epic_mage_run,             spr_attack: spr_h_epic_mage_attack },
+        epic_archer:           { spr_idle: spr_h_epic_archer_idle,           spr_run: spr_h_epic_archer_run,           spr_attack: spr_h_epic_archer_attack },
+        epic_support:          { spr_idle: spr_h_epic_support_idle,          spr_run: spr_h_epic_support_run,          spr_attack: spr_h_epic_support_attack },
+
+        legendary_warrior:     { spr_idle: spr_h_legendary_warrior_idle,     spr_run: spr_h_legendary_warrior_run,     spr_attack: spr_h_legendary_warrior_attack },
+        legendary_tank:        { spr_idle: spr_h_legendary_tank_idle,        spr_run: spr_h_legendary_tank_run,        spr_attack: spr_h_legendary_tank_attack },
+        legendary_assassin:    { spr_idle: spr_h_legendary_assassin_idle,    spr_run: spr_h_legendary_assassin_run,    spr_attack: spr_h_legendary_assassin_attack },
+        legendary_mage:        { spr_idle: spr_h_legendary_mage_idle,        spr_run: spr_h_legendary_mage_run,        spr_attack: spr_h_legendary_mage_attack },
+        legendary_archer:      { spr_idle: spr_h_legendary_archer_idle,      spr_run: spr_h_legendary_archer_run,      spr_attack: spr_h_legendary_archer_attack },
+        legendary_support:     { spr_idle: spr_h_legendary_support_idle,     spr_run: spr_h_legendary_support_run,     spr_attack: spr_h_legendary_support_attack },
+
+        mystic_warrior:        { spr_idle: spr_h_mystic_warrior_idle,        spr_run: spr_h_mystic_warrior_run,        spr_attack: spr_h_mystic_warrior_attack },
+        mystic_tank:           { spr_idle: spr_h_mystic_tank_idle,           spr_run: spr_h_mystic_tank_run,           spr_attack: spr_h_mystic_tank_attack },
+        mystic_assassin:       { spr_idle: spr_h_mystic_assassin_idle,       spr_run: spr_h_mystic_assassin_run,       spr_attack: spr_h_mystic_assassin_attack },
+        mystic_mage:           { spr_idle: spr_h_mystic_mage_idle,           spr_run: spr_h_mystic_mage_run,           spr_attack: spr_h_mystic_mage_attack },
+        mystic_archer:         { spr_idle: spr_h_mystic_archer_idle,         spr_run: spr_h_mystic_archer_run,         spr_attack: spr_h_mystic_archer_attack },
+        mystic_support:        { spr_idle: spr_h_mystic_support_idle,        spr_run: spr_h_mystic_support_run,        spr_attack: spr_h_mystic_support_attack },
+
+        epic_knight:           { spr_idle: spr_h_epic_knight_idle,           spr_run: spr_h_epic_knight_run,           spr_attack: spr_h_epic_knight_attack },
+        legendary_knight:      { spr_idle: spr_h_legendary_knight_idle,      spr_run: spr_h_legendary_knight_run,      spr_attack: spr_h_legendary_knight_attack },
+        epic_heavy_armor:      { spr_idle: spr_h_epic_heavy_armor_idle,      spr_run: spr_h_epic_heavy_armor_run,      spr_attack: spr_h_epic_heavy_armor_attack },
+        legendary_heavy_armor: { spr_idle: spr_h_legendary_heavy_armor_idle, spr_run: spr_h_legendary_heavy_armor_run, spr_attack: spr_h_legendary_heavy_armor_attack },
+        epic_mercenary:        { spr_idle: spr_h_epic_mercenary_idle,        spr_run: spr_h_epic_mercenary_run,        spr_attack: spr_h_epic_mercenary_attack },
+        legendary_mercenary:   { spr_idle: spr_h_legendary_mercenary_idle,   spr_run: spr_h_legendary_mercenary_run,   spr_attack: spr_h_legendary_mercenary_attack }
+    };
 
     global.rarity_db = [
         {
@@ -196,14 +288,144 @@ function scr_game_data_init() {
             color: make_color_rgb(166, 44, 77)     // #A62C4D
         }
     ];
+
+    global.enemy_db = {
+        orc: {
+            obj: obj_e_orc_sworld,
+            name: "Orc",
+            use_shape_render: false,
+            shape_style: "",
+            proj_type: "",
+            boss_ability: "",
+            max_hp: 110,
+            atk_damage: 24,
+            defense: 5,
+            atk_range: 16,
+            atk_speed: 110,
+            move_speed: 5.0,
+            dodge: 2,
+            unit_radius: 22,
+            base_xscale: 1.0,
+            base_yscale: 1.0
+        },
+        snake: {
+            obj: obj_e_dark_snake,
+            name: "Snake",
+            use_shape_render: false,
+            shape_style: "",
+            proj_type: "",
+            boss_ability: "",
+            max_hp: 35,
+            atk_damage: 10,
+            defense: 4,
+            atk_range: 14,
+            atk_speed: 90,
+            move_speed: 7.0,
+            dodge: 6,
+            unit_radius: 14,
+            base_xscale: 0.4,
+            base_yscale: 0.4
+        },
+        summoner: {
+            obj: obj_e_dark_sm,
+            name: "Summoner",
+            use_shape_render: false,
+            shape_style: "",
+            proj_type: "dark_bolt",
+            boss_ability: "",
+            max_hp: 180,
+            atk_damage: 18,
+            defense: 7,
+            atk_range: 160,
+            atk_speed: 240,
+            move_speed: 4.5,
+            dodge: 2,
+            unit_radius: 22,
+            base_xscale: 1.0,
+            base_yscale: 1.0
+        },
+        archer: {
+            obj: obj_enemy_unit,
+            name: "Archer",
+            use_shape_render: true,
+            shape_style: "goblin_archer",
+            proj_type: "arrow",
+            boss_ability: "",
+            max_hp: 65,
+            atk_damage: 16,
+            defense: 3,
+            atk_range: 210,
+            atk_speed: 105,
+            move_speed: 4.8,
+            dodge: 8,
+            unit_radius: 18,
+            base_xscale: 1.0,
+            base_yscale: 1.0
+        },
+        brute: {
+            obj: obj_enemy_unit,
+            name: "Brute",
+            use_shape_render: true,
+            shape_style: "orc_brute",
+            proj_type: "",
+            boss_ability: "",
+            max_hp: 210,
+            atk_damage: 20,
+            defense: 28,
+            atk_range: 18,
+            atk_speed: 135,
+            move_speed: 3.4,
+            dodge: 0,
+            unit_radius: 26,
+            base_xscale: 1.0,
+            base_yscale: 1.0
+        },
+        boss_warlord: {
+            obj: obj_enemy_unit,
+            name: "Warlord",
+            use_shape_render: true,
+            shape_style: "boss_warlord",
+            proj_type: "",
+            boss_ability: "warlord_slam",
+            max_hp: 420,
+            atk_damage: 34,
+            defense: 18,
+            atk_range: 26,
+            atk_speed: 115,
+            move_speed: 3.8,
+            dodge: 4,
+            unit_radius: 34,
+            base_xscale: 1.0,
+            base_yscale: 1.0
+        },
+        boss_dread: {
+            obj: obj_enemy_unit,
+            name: "Overlord",
+            use_shape_render: true,
+            shape_style: "boss_dread",
+            proj_type: "dark_bolt",
+            boss_ability: "dread_nova",
+            max_hp: 380,
+            atk_damage: 30,
+            defense: 12,
+            atk_range: 190,
+            atk_speed: 130,
+            move_speed: 3.6,
+            dodge: 6,
+            unit_radius: 34,
+            base_xscale: 1.0,
+            base_yscale: 1.0
+        }
+    };
 }
 
-/// @desc Create a new hero data struct (expandable with skills/buffs/debuffs)
+/// @desc Create a new hero data struct (expandable with variants/skills/buffs/debuffs)
 function scr_hero_create(_role, _rarity) {
     var _hero = {
         uid: global.next_hero_uid++,
         role: _role,
         rarity: _rarity,
+        variant: "",
         star: 1,
         exp: 0,
         exp_next: 3,
@@ -219,20 +441,33 @@ function scr_hero_create(_role, _rarity) {
     return _hero;
 }
 
-/// @desc Recalculate scaled stats from role, rarity, and star level
+/// @desc Recalculate scaled stats from role, rarity, star level, and ascended variant
 function scr_hero_recalc_stats(_hero) {
     var _r = global.role_db[_hero.role];
     var _rar = global.rarity_db[_hero.rarity];
     var _star_mult = 1 + (_hero.star - 1) * 0.25;
 
+    var _hp_m = 1.0;
+    var _atk_m = 1.0;
+    var _def_m = 1.0;
+    var _dodge_b = 0;
+
+    if (_hero.variant != "" && variable_global_exists("variant_db") && variable_struct_exists(global.variant_db, _hero.variant)) {
+        var _vb = global.variant_db[$ _hero.variant];
+        _hp_m = _vb.hp_mult;
+        _atk_m = _vb.atk_mult;
+        _def_m = _vb.def_mult;
+        _dodge_b = _vb.dodge_bonus;
+    }
+
     _hero.stats = {
-        max_hp: round(_r.max_hp * _rar.mult * _star_mult),
-        atk_damage: max(1, round(_r.atk_damage * _rar.mult * _star_mult)),
-        defense: round(_r.defense * _rar.mult * _star_mult),
+        max_hp: round(_r.max_hp * _rar.mult * _star_mult * _hp_m),
+        atk_damage: max(1, round(_r.atk_damage * _rar.mult * _star_mult * _atk_m)),
+        defense: round(_r.defense * _rar.mult * _star_mult * _def_m),
         atk_range: _r.atk_range,
         atk_speed: _r.atk_speed,
         move_speed: _r.move_speed,
-        dodge: _r.dodge,
+        dodge: _r.dodge + _dodge_b,
         aoe_radius: _r.aoe_radius,
         aoe_ratio: _r.aoe_ratio,
         heal_ratio: _r.heal_ratio
@@ -245,12 +480,66 @@ function scr_hero_get_sell_value(_hero) {
     return round(_rar.sell_gold * (1 + (_hero.star - 1) * 0.5));
 }
 
-/// @desc Feed a rolled hero into an existing squad hero to grant EXP / stars
-function scr_hero_absorb(_target_hero, _food_hero) {
-    var _gain = global.rarity_db[_food_hero.rarity].absorb_val;
+/// @desc Resolve sprite bundle { spr_idle, spr_run, spr_attack } for a hero by rarity, role, and variant
+function scr_hero_get_sprites(_hero) {
+    var _rar_key = global.rarity_keys[_hero.rarity];
+    var _role_key = global.role_keys[_hero.role];
+
+    if (_hero.variant != "") {
+        var _vkey = _rar_key + "_" + _hero.variant;
+        if (variable_struct_exists(global.hero_sprite_db, _vkey)) {
+            return global.hero_sprite_db[$ _vkey];
+        }
+    }
+
+    var _tkey = _rar_key + "_" + _role_key;
+    if (variable_struct_exists(global.hero_sprite_db, _tkey)) {
+        return global.hero_sprite_db[$ _tkey];
+    }
+
+    return global.role_db[_hero.role];
+}
+
+/// @desc Return display name (accounting for ascended fighter variants)
+function scr_hero_get_display_name(_hero) {
+    if (_hero.variant == "knight") return "Knight";
+    if (_hero.variant == "heavy_armor") return "Heavy Armor";
+    if (_hero.variant == "mercenary") return "Mercenary";
+    return global.role_db[_hero.role].name;
+}
+
+/// @desc Ascend Epic/Legendary frontline heroes into their Variant form upon reaching 3*
+function scr_hero_check_ascend(_hero) {
+    if (_hero.star >= 3 && _hero.variant == "" && (_hero.rarity == HERO_RARITY.EPIC || _hero.rarity == HERO_RARITY.LEGENDARY)) {
+        if (_hero.role == HERO_ROLE.WARRIOR) {
+            _hero.variant = "knight";
+            return true;
+        }
+        if (_hero.role == HERO_ROLE.TANK) {
+            _hero.variant = "heavy_armor";
+            return true;
+        }
+        if (_hero.role == HERO_ROLE.ASSASSIN) {
+            _hero.variant = "mercenary";
+            return true;
+        }
+    }
+    return false;
+}
+
+/// @desc Compute EXP gained when feeding _food_hero into _target_hero (preserves invested stars)
+function scr_hero_get_feed_exp(_target_hero, _food_hero) {
+    var _base = global.rarity_db[_food_hero.rarity].absorb_val;
+    var _gain = (_food_hero.star > 1) ? (_base * _food_hero.star + floor(_food_hero.exp * 0.5)) : _base;
     if (_target_hero.role == _food_hero.role) {
         _gain = ceil(_gain * 1.5);
     }
+    return max(1, _gain);
+}
+
+/// @desc Feed a rolled or swapped hero into an existing squad hero to grant EXP / stars / variant ascend
+function scr_hero_absorb(_target_hero, _food_hero) {
+    var _gain = scr_hero_get_feed_exp(_target_hero, _food_hero);
 
     var _leveled_up = false;
     _target_hero.exp += _gain;
@@ -261,45 +550,54 @@ function scr_hero_absorb(_target_hero, _food_hero) {
         _leveled_up = true;
     }
 
+    var _ascended = scr_hero_check_ascend(_target_hero);
+
     scr_hero_recalc_stats(_target_hero);
     if (instance_exists(_target_hero.inst)) {
         scr_hero_apply_to_instance(_target_hero, _target_hero.inst);
-        scr_vfx_add(_target_hero.inst.x, _target_hero.inst.y - 20, 48, global.ui.brass);
+        scr_vfx_add(_target_hero.inst.x, _target_hero.inst.y - 20, _ascended ? 64 : 48, global.ui.brass);
     }
 
     return {
         gained: _gain,
         leveled_up: _leveled_up,
+        ascended: _ascended,
         new_star: _target_hero.star
     };
 }
 
-/// @desc Push hero struct attributes onto a live obj_player_unit instance
-function scr_hero_apply_to_instance(_hero, _inst) {
+/// @desc Push hero struct attributes (and team Synergy/Relic modifiers) onto a live obj_player_unit instance
+function scr_hero_apply_to_instance(_hero, _inst, _team_mods = undefined) {
     var _r = global.role_db[_hero.role];
     var _rar = global.rarity_db[_hero.rarity];
+    var _sp = scr_hero_get_sprites(_hero);
     var _s = _hero.stats;
+    var _sk = global.skill_db[$ _r.skill_id];
 
     with (_inst) {
         is_hero = true;
         hero_data = _hero;
         role = _hero.role;
         rarity = _hero.rarity;
+        variant = _hero.variant;
+        skill_id = _r.skill_id;
         star = _hero.star;
         rarity_color = _rar.color;
         role_short = _r.short;
 
-        spr_idle = _r.spr_idle;
-        spr_attack = _r.spr_attack;
-        sprite_index = _r.spr_idle;
-        base_tint = _r.tint;
-        image_blend = _r.tint;
+        spr_idle = _sp.spr_idle;
+        spr_run = _sp.spr_run;
+        spr_attack = _sp.spr_attack;
+        sprite_index = _sp.spr_idle;
+        base_tint = c_white;
+        image_blend = c_white;
         base_xscale = 1;
+        base_yscale = 1;
         image_xscale = 1;
         image_yscale = 1;
+        unit_radius = _r.unit_radius;
 
         max_hp = _s.max_hp;
-        hp = _s.max_hp;
         atk_damage = _s.atk_damage;
         defense = _s.defense;
         atk_range = _s.atk_range;
@@ -310,10 +608,51 @@ function scr_hero_apply_to_instance(_hero, _inst) {
         aoe_ratio = _s.aoe_ratio;
         heal_ratio = _s.heal_ratio;
 
+        max_mana = _sk.max_mana;
+        mana = 0;
+        mana_gain_mult = 1.0;
+        shield = 0;
+        max_shield = round(max_hp * 0.6);
+        reflect_ratio = (variant == "heavy_armor") ? 0.25 : 0;
+        lifesteal = 0;
+        crit_chance = 0;
+        crit_mult = 1.6;
+
+        if (_team_mods != undefined) {
+            max_hp = max(1, round(max_hp * _team_mods.team_hp_mult));
+            var _w_mult = (role == HERO_ROLE.WARRIOR) ? _team_mods.warrior_atk_mult : 1.0;
+            atk_damage = max(1, round(atk_damage * _team_mods.team_atk_mult * _w_mult));
+            defense += _team_mods.team_def_flat;
+
+            if (role == HERO_ROLE.MAGE) {
+                aoe_radius = round(aoe_radius * _team_mods.mage_aoe_mult);
+            }
+            if (role == HERO_ROLE.ASSASSIN || role == HERO_ROLE.ARCHER) {
+                atk_speed = max(16, round(atk_speed / _team_mods.swift_atk_spd_mult));
+                crit_chance = _team_mods.swift_crit_chance;
+            }
+
+            lifesteal = _team_mods.team_lifesteal + ((role == HERO_ROLE.WARRIOR) ? _team_mods.warrior_lifesteal : 0);
+            mana_gain_mult = _team_mods.mana_gain_mult;
+            mana = round(max_mana * _team_mods.start_mana_pct);
+            shield = round(max_hp * _team_mods.start_shield_pct);
+            max_shield = max(shield, round(max_hp * 0.6));
+        }
+
+        hp = max_hp;
+
+        // Reset runtime combat status flags cleanly
         state = UNIT_STATE.IDLE;
         target = noone;
         is_healing_target = false;
         attack_timer = 0;
+        taunt_target = noone;
+        taunt_timer = 0;
+        slow_timer = 0;
+        burn_timer = 0;
+        burn_tick = 0;
+        burn_dmg = 0;
+        haste_timer = 0;
         image_alpha = 1;
     }
 }

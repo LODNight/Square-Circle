@@ -1,3 +1,15 @@
+/// @desc Return exact 3d6 rarity probability distribution (216 total combinations)
+function scr_dice_get_rarity_odds() {
+    return [
+        { rarity: HERO_RARITY.COMMON,    min_sum: 3,  max_sum: 8,  ways: 56, pct: 25.9 },
+        { rarity: HERO_RARITY.UNCOMMON,  min_sum: 9,  max_sum: 11, ways: 79, pct: 36.6 },
+        { rarity: HERO_RARITY.RARE,      min_sum: 12, max_sum: 13, ways: 46, pct: 21.3 },
+        { rarity: HERO_RARITY.EPIC,      min_sum: 14, max_sum: 15, ways: 25, pct: 11.6 },
+        { rarity: HERO_RARITY.LEGENDARY, min_sum: 16, max_sum: 17, ways: 9,  pct: 4.2  },
+        { rarity: HERO_RARITY.MYSTIC,    min_sum: 18, max_sum: 18, ways: 1,  pct: 0.46 }
+    ];
+}
+
 /// @desc Map 3d6 sum (3..18) to HERO_RARITY
 function scr_dice_sum_to_rarity(_sum) {
     if (_sum <= 8) return HERO_RARITY.COMMON;
@@ -8,13 +20,25 @@ function scr_dice_sum_to_rarity(_sum) {
     return HERO_RARITY.MYSTIC;
 }
 
-/// @desc Perform 2-step dice roll: Roll 1 (1d6 role) + Roll 2 (3d6 rarity)
-function scr_dice_roll_hero() {
+/// @desc Perform 2-step dice roll: Roll 1 (1d6 role) + Roll 2 (3d6 rarity) with Epic+ pity & Relic sum bonus
+function scr_dice_roll_hero(_pity_counter = 0, _sum_bonus = 0) {
     var _role_die = irandom_range(1, 6);
     var _d1 = irandom_range(1, 6);
     var _d2 = irandom_range(1, 6);
     var _d3 = irandom_range(1, 6);
-    var _sum = _d1 + _d2 + _d3;
+    var _sum = clamp(_d1 + _d2 + _d3 + _sum_bonus, 3, 18);
+    var _pity_triggered = false;
+
+    var _pity_limit = variable_global_exists("cfg") ? global.cfg.pity_epic_threshold : 10;
+    if (_pity_counter >= _pity_limit && _sum < 14) {
+        _pity_triggered = true;
+        while (_sum < 14) {
+            _d1 = irandom_range(1, 6);
+            _d2 = irandom_range(1, 6);
+            _d3 = irandom_range(1, 6);
+            _sum = clamp(_d1 + _d2 + _d3 + _sum_bonus, 3, 18);
+        }
+    }
 
     var _role = _role_die - 1;
     var _rarity = scr_dice_sum_to_rarity(_sum);
@@ -24,8 +48,10 @@ function scr_dice_roll_hero() {
         role_die: _role_die,
         rarity_dice: [_d1, _d2, _d3],
         rarity_sum: _sum,
+        sum_bonus: _sum_bonus,
         role: _role,
         rarity: _rarity,
+        pity_triggered: _pity_triggered,
         hero: _hero
     };
 }

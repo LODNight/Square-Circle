@@ -5,7 +5,7 @@ draw_set_alpha(alpha);
 draw_set_halign(fa_center);
 draw_set_valign(fa_middle);
 
-var _msg = prefix + string(damage);
+var _msg = (custom_text != "") ? custom_text : (prefix + string(damage));
 draw_set_color(global.ui.walnut_dark);
 draw_text(x + 1, y + 1, _msg);
 draw_set_color(text_color);

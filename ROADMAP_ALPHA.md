@@ -68,28 +68,28 @@ flowchart LR
 
 ---
 
-### Phase 1: Ổn định lõi (2–3 ngày)
+### Phase 1: Ổn định lõi (2–3 ngày) — Đã xong phần code (Chờ playtest Gate A)
 **Mục tiêu:** Không còn soft-lock, combat/AI đúng, hiển thị/click chuẩn cho người chơi thử, có công cụ đo để cân bằng.
 
-- [ ] **Chống soft-lock & kinh tế:**
-  - [ ] Thêm **Squad Cap** theo quyết định Phase 0 (4 slot khởi đầu, tự mở ở Wave 3/6/10/14).
-  - [ ] Nút **Surrender / Restart** trong `PREP`.
-  - [ ] Chặn bán hero cuối cùng khi không đủ vàng roll, hoặc cấp free roll cứu hộ giới hạn số lần mỗi run (tránh bị lợi dụng).
-  - [ ] Vàng/roll *"comeback"* nhỏ khi mất 1 mạng ở wave thường.
-- [ ] **Display cho Gate A (kéo sớm từ Phase 4):**
-  - [ ] Bật `option_windows_allow_fullscreen_switching = true` và `option_windows_resize_window = true` trong [`options_windows.yy`](Square&Cirlce/options/windows/options_windows.yy).
-  - [ ] Thiết lập `display_set_gui_size(1366, 768)` + giữ tỷ lệ khung hình chuẩn để người test trên màn 1366x768 (có taskbar) hoặc 2K/4K không bị che HUD hay lệch chuột World/GUI.
-- [ ] **Sửa combat & AI (chi tiết trong [`ROADMAP_AND_RISKS.md`](ROADMAP_AND_RISKS.md)):**
-  - [ ] Công thức giáp diminishing returns:
+- [x] **Chống soft-lock & kinh tế:**
+  - [x] Thêm **Squad Cap** theo quyết định Phase 0 (4 slot khởi đầu, tự mở ở Wave 3/6/10/14).
+  - [x] Nút **Surrender / Restart** trong `PREP` và `COMBAT` (bấm 2 lần xác nhận).
+  - [x] Chặn bán hero cuối cùng khi không đủ vàng roll, và cấp free **Rescue Roll** tối đa 2 lần mỗi run khi `squad == 0` và thiếu vàng.
+  - [x] Vàng *"comeback"* (`+10g`) khi mất 1 mạng ở wave thường, và mốc **Victory** tại Boss Wave 20 kèm nút chuyển sang **Endless Mode**.
+- [x] **Display cho Gate A (kéo sớm từ Phase 4):**
+  - [x] Bật `option_windows_allow_fullscreen_switching = true` và `option_windows_resize_window = true` trong [`options_windows.yy`](Square&Cirlce/options/windows/options_windows.yy).
+  - [x] Thiết lập `scr_display_init()` / `scr_display_sync_gui()` (`display_set_gui_maximize` bám theo `application_get_position()`) để người test trên màn 1366x768 (có taskbar) hoặc 2K/4K không bị che HUD hay lệch chuột World/GUI (`F11` / `Alt+Enter`).
+- [x] **Sửa combat & AI (chi tiết trong [`ROADMAP_AND_RISKS.md`](ROADMAP_AND_RISKS.md)):**
+  - [x] Công thức giáp diminishing returns:
     $$\text{dmg} = \max\left(1,\ \text{round}\left(\text{atk} \cdot \text{mult} \cdot \frac{100}{100 + \text{def}} \cdot \text{rand}(0.9..1.1)\right)\right)$$
-    Lập bảng mục tiêu (thời gian quái hạ một Tank theo wave) rồi tinh chỉnh theo bảng.
-  - [ ] Cập nhật [`unit_function.gml`](Square&Cirlce/scripts/unit_function/unit_function.gml): dùng `spr_run` khi `UNIT_STATE.MOVE`; Support recheck đồng minh khi đang `ATTACK`; giới hạn mục tiêu Assassin (`x <= 1260`); thống nhất phép đo tầm đánh (`point_distance` trừ bán kính); scale rắn do `obj_e_dark_sm` gọi theo wave và sửa `image_yscale = 0.4`.
-  - [ ] Cập nhật [`src_combat_logic.gml`](Square&Cirlce/scripts/src_combat_logic/src_combat_logic.gml): floating text `"DODGE"`; AoE đọc `target_type` thay vì hardcode `obj_enemy_unit`.
-- [ ] **`sim_speed` & `global.loc` (làm ngay, không để cuối):**
-  - [ ] Tách timer/movement khỏi frame-rate cứng, hỗ trợ `repeat(sim_speed)` cho logic combat.
-  - [ ] Tạo bảng `global.loc` cho toàn bộ chuỗi UI EN trong `obj_controller` / `scr_wave_system` / `scr_game_data`.
-- [ ] **Xác suất `3d6` & telemetry:**
-  - [ ] Bảng xác suất thực tế hiện tại trong [`scr_dice_system.gml`](Square&Cirlce/scripts/scr_dice_system/scr_dice_system.gml) (tổng 216 tổ hợp):
+    Ghi chú bảng mục tiêu TTK cho Tank theo wave ngay trong [`src_combat_logic.gml`](Square&Cirlce/scripts/src_combat_logic/src_combat_logic.gml).
+  - [x] Cập nhật [`unit_function.gml`](Square&Cirlce/scripts/unit_function/unit_function.gml): dùng `spr_run` khi `UNIT_STATE.MOVE`; Support recheck đồng minh khi đang `ATTACK`; giới hạn mục tiêu Assassin (`x <= 1260`, ưu tiên Summoner); thống nhất phép đo tầm đánh (`point_distance` trừ bán kính); scale rắn do `obj_e_dark_sm` gọi theo wave và sửa `image_yscale = 0.4`.
+  - [x] Cập nhật [`src_combat_logic.gml`](Square&Cirlce/scripts/src_combat_logic/src_combat_logic.gml): floating text `"DODGE"`; AoE đọc `target_type` thay vì hardcode `obj_enemy_unit`.
+- [x] **`sim_speed` & `global.loc` (làm ngay, không để cuối):**
+  - [x] Tách timer/movement khỏi frame-rate cứng, hỗ trợ `repeat(sim_speed)` (`1x / 2x / 3x`, nút HUD + phím `F`) cho logic combat.
+  - [x] Tạo bảng `global.loc` trong [`scr_loc.gml`](Square&Cirlce/scripts/scr_loc/scr_loc.gml) cho toàn bộ chuỗi UI EN trong `obj_controller` / `obj_unit_parent` / `scr_ui_tabletop` / `src_combat_logic`.
+- [x] **Xác suất `3d6` & telemetry:**
+  - [x] Bảng xác suất thực tế hiện tại trong [`scr_dice_system.gml`](Square&Cirlce/scripts/scr_dice_system/scr_dice_system.gml) (tổng 216 tổ hợp):
 
 | Rarity | Tổng `3d6` | Số tổ hợp (/216) | Xác suất |
 | :--- | :---: | :---: | :---: |
@@ -100,13 +100,13 @@ flowchart LR
 | Legendary | 16–17 | 9 | **4.2%** |
 | Mystic | 18 | 1 | **0.46%** |
 
-  - [ ] Cân nhắc cơ chế bảo hiểm xui (pity) hoặc công cụ chỉnh xác suất theo run.
-  - [ ] Ghi log mỗi run ra file: wave đạt được, vàng, số roll, rarity ra, đội hình.
-- [ ] **Dọn legacy (đúng thứ tự tránh lỗi compile):**
-  - [ ] Gỡ `obj_spawner` khỏi `rm_lv1`, xóa `src_spawner_manager`.
-  - [ ] Gỡ toàn bộ tham chiếu `obj_tower_player` / `obj_tower_enemy` trong `scr_wave_system.gml`, `unit_function.gml`, `src_combat_logic.gml`, `obj_controller/Create_0.gml` **trước khi** xóa objects `obj_tower_*`.
-  - [ ] Chỉ xóa *objects* `obj_a_h_*`; **giữ lại sprites `spr_a_h_*`** để làm placeholder cho Phase 1–2.
-  - [ ] Sửa `option_windows_display_name` thành `"Square & Circle"`.
+  - [x] Cơ chế bảo hiểm xui (pity): đảm bảo Epic+ sau 10 lần roll liên tiếp chưa ra Epic+.
+  - [x] Ghi log mỗi run ra file `working_directory + "telemetry/runs.jsonl"` qua [`scr_telemetry.gml`](Square&Cirlce/scripts/scr_telemetry/scr_telemetry.gml): wave đạt được, vàng, số roll, rarity ra, đội hình.
+- [x] **Dọn legacy (đúng thứ tự tránh lỗi compile):**
+  - [x] Gỡ `obj_spawner` khỏi `rm_lv1`, xóa `src_spawner_manager`.
+  - [x] Gỡ toàn bộ tham chiếu `obj_tower_player` / `obj_tower_enemy` trong `scr_wave_system.gml`, `unit_function.gml`, `src_combat_logic.gml`, `obj_controller/Create_0.gml` trước khi xóa objects `obj_tower_*`.
+  - [x] Chỉ xóa *objects* `obj_a_h_*`; **giữ lại sprites `spr_a_h_*`** để làm placeholder cho Phase 1–2.
+  - [x] Sửa `option_windows_display_name` thành `"Square & Circle"`.
 
 > [!TIP]
 > **Tiêu chí xong Phase 1:** Chơi 10 wave liên tiếp không soft-lock, Tank cao bậc không bất tử, Support heal đúng khi đang đánh, resize/fullscreen click chuột chuẩn, log run được ghi đầy đủ.
@@ -117,21 +117,21 @@ flowchart LR
 
 ---
 
-### Phase 2: Chiều sâu chiến thuật (3–5 ngày)
+### Phase 2: Chiều sâu chiến thuật (3–5 ngày) — Đã xong phần code (Chờ playtest Gate B)
 **Mục tiêu:** Biến game từ "đua stat" thành auto-battler có build.
 
-- [ ] **Hệ thống Skill tối thiểu:** Mỗi role 1 kỹ năng dùng VFX placeholder:
-  - *Warrior*: Cleave (chém lan).
-  - *Tank*: Taunt / Shield.
-  - *Assassin*: Lướt tới tuyến sau + Crit.
-  - *Mage*: Slow / Burn trong vùng AoE.
-  - *Archer*: Bắn xuyên / liên xạ.
-  - *Support*: Hồi máu + buff đồng minh.
-- [ ] **Synergy & Relic:**
-  - [ ] 2–3 synergy theo đội hình, hiển thị gọn trên HUD.
-  - [ ] 3–4 relic sau Boss Wave (ví dụ: *Loaded Die*, *Merchant's Ledger*, *Vampiric Seal*, *Extra Seat*).
-- [ ] **Variant:** Kết nối 1–2 nhánh (`Knight`, `Heavy Armor`, `Mercenary`) theo cơ chế Epic/Legendary đạt 3★ để kiểm chứng vòng đời Ascend.
-- [ ] **Data-driven:** Hero, enemy, skill, relic định nghĩa trong dữ liệu (`scr_game_data.gml`); thêm mới không phải sửa nhiều chỗ code.
+- [x] **Hệ thống Skill tối thiểu & Mana/Shield/Status:** Mỗi role 1 kỹ năng chủ động trong [`scr_tactics.gml`](Square&Cirlce/scripts/scr_tactics/scr_tactics.gml) (kèm thanh Mana và lớp Khiên/Status trên unit):
+  - *Warrior*: Whirlwind Cleave (chém lan).
+  - *Tank*: Iron Bastion (khiên %HP + khiêu khích Taunt).
+  - *Assassin*: Shadow Step (lướt tới tuyến sau + Crit).
+  - *Mage*: Arcane Frost Nova (AoE kèm Slow + Burn).
+  - *Archer*: Piercing Volley (bắn 3 mục tiêu xuyên 35% giáp).
+  - *Support*: Sanctuary Hymn (hồi máu 2 đồng minh + Haste +30% tốc đánh).
+- [x] **Synergy & Relic:**
+  - [x] 5 Synergy đội hình (`Iron Wall`, `Blade Fury`, `Arcane Surge`, `Swift Hunt`, `Vanguard Unity`) hiển thị kèm hover tooltip trên góc trái HUD.
+  - [x] 6 Relic độc nhất + 3 Relic Endless sau Boss Wave (`Extra Seat`, `Loaded Die`, `Merchant's Ledger`, `Vampiric Seal`, `Arcane Hourglass`, `Commander's Seal`, ...) qua màn chọn 1/3 (`RELIC_CHOICE`).
+- [x] **Variant:** Kết nối đầy đủ 3 nhánh (`Knight`, `Heavy Armor`, `Mercenary`) khi Hero Epic/Legendary đạt 3★ (cộng thêm chỉ số & nâng cấp kỹ năng riêng: *Royal Judgment*, *Juggernaut Aegis*, *Executioner's Mark*).
+- [x] **Data-driven:** Hero, enemy, skill, variant, synergy, relic định nghĩa trong [`scr_game_data.gml`](Square&Cirlce/scripts/scr_game_data/scr_game_data.gml) và [`scr_tactics.gml`](Square&Cirlce/scripts/scr_tactics/scr_tactics.gml).
 
 > [!TIP]
 > **Tiêu chí xong Phase 2:** Có ít nhất 3 hướng build rõ rệt và người chơi chọn khác nhau.
@@ -141,14 +141,14 @@ flowchart LR
 
 ---
 
-### Phase 3: Art một phần (2–4 ngày)
+### Phase 3: Art một phần (2–4 ngày) — Đã xong phần code & placeholder hình khối
 **Mục tiêu:** Kiểm chứng pipeline import và hiệu năng, chưa cần hoàn thiện toàn bộ roster.
 
-- [ ] **Script import tự động:** Sinh sprite `.yy` + cập nhật `.yyp` (`128x128`, origin `[64, 88]`, FPS `6/12/12`) cho một lát cắt đại diện: **6 Common + vài tier cao + 1–2 Variant**, kèm VFX tương ứng.
-- [ ] **Chia Texture Groups:** `tg_ui`, `tg_heroes`, `tg_enemies`, `tg_vfx` (ước tính ~64 KB/frame, nạp theo nhu cầu).
-- [ ] **Bảng tra cứu sprite:** `(role, rarity, variant) -> { spr_idle, spr_run, spr_attack, spr_vfx }`.
-- [ ] **VFX & Projectile:** Tạo `obj_vfx` + `obj_projectile` cơ bản cho Archer, Mage, Support.
-- [ ] **Enemy & Boss:** 2–3 loại enemy và 1 boss đồng bộ style Chibi `128x128`; phần còn lại giữ placeholder.
+- [x] **Script import tự động:** Sinh sprite `.yy` + cập nhật `.yyp` (`128x128`, origin `[64, 88]`, FPS `6/12/12`) qua [`tools/import_hero_sprites.py`](tools/import_hero_sprites.py) cho **toàn bộ 42 Hero** (6 Common + 30 Tier + 6 Variant = 126 sprites / 672 frames); phần VFX dùng hình học sạch qua `obj_vfx` cho bản Alpha.
+- [x] **Chia Texture Groups:** Đã tách `tg_heroes_low` và `tg_heroes_high` cho 42 hero (`Default` cho UI/enemies).
+- [x] **Bảng tra cứu sprite:** `(role, rarity, variant) -> { spr_idle, spr_run, spr_attack }` trong `scr_game_data.gml` kèm cơ chế Ascend Variant ở 3★.
+- [x] **VFX & Projectile:** Tạo `obj_vfx` (`slash`, `impact`, `arcane`, `heal`, `boss_slam`, `ring`) + `obj_projectile` (`arrow`, `orb`, `heal`, `dark_bolt`) cho Archer, Mage, Support, Goblin Archer, Dark Summoner & Dread Overlord.
+- [x] **Enemy & Boss:** Mở rộng lên 5 loại quái + 2 Boss (`Goblin Archer`, `Orc Brute`, `Iron Warlord`, `Dread Overlord` dùng phác họa hình khối `scr_draw_unit_shape` + đòn đánh telegraph; giữ `orc`, `snake`, `summoner` hiện có).
 
 > [!TIP]
 > **Tiêu chí xong Phase 3:** Hero thuộc lát cắt hiển thị đúng `idle/run/attack` + VFX; quân ta và quân địch cùng phong cách; FPS ổn định ở wave cao.

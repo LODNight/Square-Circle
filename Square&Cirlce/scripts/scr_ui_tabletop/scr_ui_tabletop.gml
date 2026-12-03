@@ -371,9 +371,9 @@ function scr_ui_draw_magic_circle(_x1, _y1, _x2, _y2, _is_prep, _absorb_mode) {
         draw_set_valign(fa_bottom);
         draw_set_alpha(0.75);
         draw_set_color(global.ui.walnut_dark);
-        draw_text(_cx + 1, _y2 + 1, "Drag heroes inside the circle");
+        draw_text(_cx + 1, _y2 + 1, scr_loc("circle_drag_hint"));
         draw_set_color(global.ui.parchment);
-        draw_text(_cx, _y2, "Drag heroes inside the circle");
+        draw_text(_cx, _y2, scr_loc("circle_drag_hint"));
     }
 
     draw_set_font(-1);
@@ -381,4 +381,143 @@ function scr_ui_draw_magic_circle(_x1, _y1, _x2, _y2, _is_prep, _absorb_mode) {
     draw_set_valign(fa_top);
     draw_set_alpha(1);
     draw_set_color(c_white);
+}
+
+/// @desc Procedural geometric tabletop pawn renderer for units without sprites yet
+function scr_draw_unit_shape(_inst) {
+    with (_inst) {
+        var _dir = (image_xscale >= 0) ? 1 : -1;
+        var _flash = (image_blend != base_tint);
+        var _bob = 0;
+        var _lunge = 0;
+
+        if (state == UNIT_STATE.MOVE) {
+            _bob = abs(sin(current_time * 0.015 + id * 0.7)) * 3;
+        } else if (state == UNIT_STATE.ATTACK && atk_speed > 0 && attack_timer < 24) {
+            var _ap = 1 - clamp(attack_timer / 24, 0, 1);
+            _lunge = sin(_ap * pi) * 7 * _dir;
+        } else {
+            _bob = sin(current_time * 0.005 + id * 0.5) * 1.2;
+        }
+
+        var _cx = x + _lunge;
+        var _cy = y - _bob;
+        var _outline = global.ui.walnut_dark;
+
+        draw_set_alpha(image_alpha * 0.35);
+        draw_set_color(global.ui.walnut_dark);
+        var _sr = is_boss ? 24 : 15;
+        draw_ellipse(x - _sr, y - 5, x + _sr, y + 6, false);
+        draw_set_alpha(image_alpha);
+
+        switch (shape_style) {
+            case "goblin_archer":
+                var _body_c = _flash ? global.ui.ivory : make_color_rgb(92, 128, 66);
+                var _hood_c = _flash ? global.ui.ivory : make_color_rgb(66, 94, 48);
+                // Body tunic
+                draw_set_color(_body_c);
+                draw_rectangle(_cx - 9, _cy - 26, _cx + 9, _cy - 4, false);
+                draw_set_color(_outline);
+                draw_rectangle(_cx - 9, _cy - 26, _cx + 9, _cy - 4, true);
+                // Head circle + pointed hood triangle
+                draw_set_color(_body_c);
+                draw_circle(_cx, _cy - 34, 8, false);
+                draw_set_color(_outline);
+                draw_circle(_cx, _cy - 34, 8, true);
+                draw_set_color(_hood_c);
+                draw_triangle(_cx - 10, _cy - 34, _cx + 10, _cy - 34, _cx - 4 * _dir, _cy - 49, false);
+                draw_set_color(_outline);
+                draw_triangle(_cx - 10, _cy - 34, _cx + 10, _cy - 34, _cx - 4 * _dir, _cy - 49, true);
+                // Wooden bow arc
+                draw_set_color(global.ui.brass);
+                draw_line_width(_cx + 8 * _dir, _cy - 28, _cx + 14 * _dir, _cy - 17, 2);
+                draw_line_width(_cx + 14 * _dir, _cy - 17, _cx + 8 * _dir, _cy - 6, 2);
+                break;
+
+            case "orc_brute":
+                var _skin_c = _flash ? global.ui.ivory : make_color_rgb(82, 108, 68);
+                var _armor_c = _flash ? global.ui.ivory : make_color_rgb(98, 104, 114);
+                // Heavy armored square torso
+                draw_set_color(_armor_c);
+                draw_rectangle(_cx - 16, _cy - 34, _cx + 16, _cy - 2, false);
+                draw_set_color(_outline);
+                draw_rectangle(_cx - 16, _cy - 34, _cx + 16, _cy - 2, true);
+                // Head
+                draw_set_color(_skin_c);
+                draw_rectangle(_cx - 10, _cy - 48, _cx + 10, _cy - 32, false);
+                draw_set_color(_outline);
+                draw_rectangle(_cx - 10, _cy - 48, _cx + 10, _cy - 32, true);
+                // Front riveted tower shield
+                var _sx1 = _cx + ((_dir > 0) ? 8 : -20);
+                var _sx2 = _sx1 + 12;
+                draw_set_color(global.ui.brass_dark);
+                draw_rectangle(_sx1, _cy - 36, _sx2, _cy, false);
+                draw_set_color(global.ui.brass);
+                draw_rectangle(_sx1 + 2, _cy - 34, _sx2 - 2, _cy - 2, true);
+                draw_set_color(_outline);
+                draw_rectangle(_sx1, _cy - 36, _sx2, _cy, true);
+                break;
+
+            case "boss_warlord":
+                var _w_body = _flash ? global.ui.ivory : global.ui.wax_boss;
+                var _w_iron = _flash ? global.ui.ivory : make_color_rgb(76, 68, 72);
+                // Massive armored torso
+                draw_set_color(_w_iron);
+                draw_rectangle(_cx - 24, _cy - 52, _cx + 24, _cy - 2, false);
+                draw_set_color(_w_body);
+                draw_rectangle(_cx - 18, _cy - 46, _cx + 18, _cy - 8, false);
+                draw_set_color(_outline);
+                draw_rectangle(_cx - 24, _cy - 52, _cx + 24, _cy - 2, true);
+                // Head & horned brass crown
+                draw_set_color(_w_iron);
+                draw_rectangle(_cx - 13, _cy - 70, _cx + 13, _cy - 48, false);
+                draw_set_color(_outline);
+                draw_rectangle(_cx - 13, _cy - 70, _cx + 13, _cy - 48, true);
+                draw_set_color(global.ui.brass);
+                draw_triangle(_cx - 13, _cy - 68, _cx - 5, _cy - 68, _cx - 19, _cy - 83, false);
+                draw_triangle(_cx + 5, _cy - 68, _cx + 13, _cy - 68, _cx + 19, _cy - 83, false);
+                // Heavy war-axe
+                draw_set_color(global.ui.oak);
+                draw_line_width(_cx + 22 * _dir, _cy - 6, _cx + 26 * _dir, _cy - 58, 4);
+                draw_set_color(global.ui.ivory_edge);
+                draw_rectangle(_cx + 18 * _dir, _cy - 62, _cx + 34 * _dir, _cy - 42, false);
+                draw_set_color(_outline);
+                draw_rectangle(_cx + 18 * _dir, _cy - 62, _cx + 34 * _dir, _cy - 42, true);
+                break;
+
+            case "boss_dread":
+                var _d_robe = _flash ? global.ui.ivory : make_color_rgb(72, 42, 98);
+                var _d_core = _flash ? global.ui.ivory : global.ui.wax;
+                // Tall diamond/triangle robe silhouette
+                draw_set_color(_d_robe);
+                draw_triangle(_cx - 22, _cy - 2, _cx + 22, _cy - 2, _cx, _cy - 68, false);
+                draw_set_color(_outline);
+                draw_triangle(_cx - 22, _cy - 2, _cx + 22, _cy - 2, _cx, _cy - 68, true);
+                // Floating brass halo & crimson core
+                draw_set_color(global.ui.brass);
+                draw_circle(_cx, _cy - 58, 12, true);
+                draw_set_color(_d_core);
+                draw_circle(_cx, _cy - 34, 8, false);
+                draw_set_color(global.ui.ivory);
+                draw_circle(_cx, _cy - 34, 3, false);
+                // Arcane staff
+                draw_set_color(global.ui.walnut_dark);
+                draw_line_width(_cx + 18 * _dir, _cy - 2, _cx + 22 * _dir, _cy - 64, 3);
+                draw_set_color(make_color_rgb(180, 72, 132));
+                draw_circle(_cx + 22 * _dir, _cy - 66, 6, false);
+                break;
+
+            default:
+                draw_set_color(_flash ? global.ui.ivory : global.ui.wax);
+                draw_rectangle(_cx - 12, _cy - 30, _cx + 12, _cy - 2, false);
+                draw_circle(_cx, _cy - 38, 9, false);
+                draw_set_color(_outline);
+                draw_rectangle(_cx - 12, _cy - 30, _cx + 12, _cy - 2, true);
+                draw_circle(_cx, _cy - 38, 9, true);
+                break;
+        }
+
+        draw_set_alpha(1);
+        draw_set_color(c_white);
+    }
 }

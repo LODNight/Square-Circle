@@ -1,13 +1,18 @@
-/// @description: Find best target based on unit role & side
+/// @description: Find best target based on taunt, unit role & side
 function scr_unit_find_target() {
     is_healing_target = false;
+
+    // Taunt override (e.g., Tank Iron Bastion)
+    if (taunt_timer > 0 && instance_exists(taunt_target) && taunt_target.hp > 0 && taunt_target.state != UNIT_STATE.DIE) {
+        return taunt_target;
+    }
 
     // Support: prioritize injured ally hero with lowest HP ratio
     if (is_hero && role == HERO_ROLE.SUPPORT) {
         var _best_ally = noone;
         var _best_ratio = 1.0;
         with (obj_player_unit) {
-            if (object_index != obj_tower_player && state != UNIT_STATE.DIE && hp > 0 && hp < max_hp) {
+            if (state != UNIT_STATE.DIE && hp > 0 && hp < max_hp) {
                 var _r = hp / max_hp;
                 if (_r < _best_ratio) {
                     _best_ratio = _r;
@@ -21,13 +26,19 @@ function scr_unit_find_target() {
         }
     }
 
-    // Assassin: prioritize farthest enemy backline unit (highest X)
+    // Assassin: hunt enemy backline already inside arena (x <= 1260), prioritizing Summoners & Archers
     if (is_hero && role == HERO_ROLE.ASSASSIN) {
         var _best_back = noone;
+        var _best_is_ranged = false;
         var _max_x = -99999;
         with (obj_enemy_unit) {
-            if (object_index != obj_tower_enemy && state != UNIT_STATE.DIE && hp > 0) {
-                if (x > _max_x) {
+            if (state != UNIT_STATE.DIE && hp > 0 && x <= 1260) {
+                var _is_ranged = (object_index == obj_e_dark_sm || enemy_key == "archer");
+                if (_is_ranged && !_best_is_ranged) {
+                    _best_is_ranged = true;
+                    _max_x = x;
+                    _best_back = id;
+                } else if (_is_ranged == _best_is_ranged && x > _max_x) {
                     _max_x = x;
                     _best_back = id;
                 }
@@ -43,11 +54,9 @@ function scr_unit_find_target() {
     var _best_dist = 999999;
     var _my_x = x;
     var _my_y = y;
-    var _is_player = (side == 1);
 
     with (target_type) {
         if (state != UNIT_STATE.DIE && hp > 0) {
-            if (_is_player && object_index == obj_tower_enemy) continue;
             var _d = point_distance(_my_x, _my_y, x, y);
             if (_d < _best_dist) {
                 _best_dist = _d;
@@ -75,14 +84,88 @@ function scr_unit_control_states() {
         exit;
     }
 
-    // 3. Hold position during PREP / GAME_OVER
+    // 3. Hold position during PREP / RELIC_CHOICE / VICTORY / GAME_OVER
     if (variable_global_exists("game_state") && global.game_state != GAME_STATE.COMBAT) {
         state = UNIT_STATE.IDLE;
-        if (sprite_index != spr_idle) {
+        if (!use_shape_render && sprite_exists(spr_idle) && sprite_index != spr_idle) {
             sprite_index = spr_idle;
-            image_speed = 1;
         }
+        image_speed = 1;
         image_xscale = side * base_xscale;
+        image_yscale = base_yscale;
+        exit;
+    }
+
+    // 4. Tick status effects (Taunt, Slow, Haste, Burn DoT)
+    if (taunt_timer > 0) {
+        taunt_timer--;
+        if (taunt_timer <= 0 || !instance_exists(taunt_target) || taunt_target.hp <= 0) {
+            taunt_target = noone;
+            taunt_timer = 0;
+            target = noone;
+        }
+    }
+    if (slow_timer > 0) slow_timer--;
+    if (haste_timer > 0) haste_timer--;
+    if (burn_timer > 0) {
+        burn_timer--;
+        burn_tick--;
+        if (burn_tick <= 0) {
+            burn_tick = 30;
+            var _bd = max(1, burn_dmg);
+            if (shield > 0) {
+                var _ba = min(shield, _bd);
+                shield -= _ba;
+                _bd -= _ba;
+            }
+            hp = max(0, hp - _bd);
+            var _btxt = instance_create_layer(x, y, "Instances", obj_damage_text);
+            _btxt.damage = max(1, burn_dmg);
+            _btxt.prefix = "-";
+            _btxt.text_color = make_color_rgb(235, 118, 52);
+            if (hp <= 0) {
+                state = UNIT_STATE.DIE;
+                scr_unit_state_die();
+                exit;
+            }
+        }
+    }
+
+    // 4B. Boss Telegraphed Ability Windup & Release
+    if (is_boss && boss_ability != "" && telegraph_timer > 0) {
+        telegraph_timer--;
+        if (telegraph_timer <= 0) {
+            var _bx = x;
+            var _by = y;
+            if (boss_ability == "warlord_slam") {
+                var _ftxt = instance_create_layer(_bx, _by - 28, "Instances", obj_damage_text);
+                _ftxt.custom_text = scr_loc("combat_warlord_slam");
+                _ftxt.text_color = global.ui.wax_boss;
+                scr_spawn_vfx(_bx, _by - 16, "boss_slam", global.ui.wax_boss, telegraph_radius, 1, 20);
+                with (obj_player_unit) {
+                    if (state != UNIT_STATE.DIE && hp > 0 && point_distance(x, y, _bx, _by) <= other.telegraph_radius) {
+                        scr_deal_damage(other.id, id, 1.6, false);
+                    }
+                }
+            } else if (boss_ability == "dread_nova") {
+                var _ntxt = instance_create_layer(_bx, _by - 28, "Instances", obj_damage_text);
+                _ntxt.custom_text = scr_loc("combat_dread_nova");
+                _ntxt.text_color = make_color_rgb(168, 68, 184);
+                scr_spawn_vfx(_bx, _by - 16, "boss_slam", make_color_rgb(168, 68, 184), telegraph_radius, 1, 20);
+                with (obj_player_unit) {
+                    if (state != UNIT_STATE.DIE && hp > 0 && point_distance(x, y, _bx, _by) <= other.telegraph_radius) {
+                        scr_deal_damage(other.id, id, 1.45, false);
+                    }
+                }
+                for (var _si = 0; _si < 2; _si++) {
+                    var _sx = clamp(_bx + irandom_range(-36, 36), 120, 1300);
+                    var _sy = clamp(_by + irandom_range(-36, 36), 180, 540);
+                    var _snk = instance_create_depth(_sx, _sy, depth, obj_e_dark_snake);
+                    scr_wave_apply_enemy_stats(_snk, "snake", wave_hp_mult, wave_atk_mult, false);
+                }
+            }
+            attack_timer = atk_speed;
+        }
         exit;
     }
 
@@ -90,13 +173,17 @@ function scr_unit_control_states() {
         state = UNIT_STATE.MOVE;
     }
 
-    // 4. Target acquisition & validation
+    var _sim_spd = variable_global_exists("sim_speed") ? global.sim_speed : 1;
+
+    // 5. Target acquisition & validation (Support also rechecks for wounded allies while attacking enemies)
     var _need_retarget = false;
     if (!instance_exists(target) || target.hp <= 0 || target.state == UNIT_STATE.DIE) {
         _need_retarget = true;
+    } else if (taunt_timer > 0 && instance_exists(taunt_target) && target != taunt_target) {
+        _need_retarget = true;
     } else if (is_healing_target && target.hp >= target.max_hp) {
         _need_retarget = true;
-    } else if (state == UNIT_STATE.MOVE) {
+    } else if (state == UNIT_STATE.MOVE || (is_hero && role == HERO_ROLE.SUPPORT && !is_healing_target)) {
         target_recheck_timer--;
         if (target_recheck_timer <= 0) {
             _need_retarget = true;
@@ -105,33 +192,37 @@ function scr_unit_control_states() {
     }
 
     if (_need_retarget) {
+        var _prev_target = target;
         target = scr_unit_find_target();
-        if (state == UNIT_STATE.ATTACK && !instance_exists(target)) {
+        if (state == UNIT_STATE.ATTACK && (!instance_exists(target) || target != _prev_target)) {
             state = UNIT_STATE.MOVE;
         }
     }
 
-    // 5. Distance check -> MOVE or ATTACK
+    // 6. Unified center-minus-radius distance check -> MOVE or ATTACK
     if (instance_exists(target)) {
-        var _dist = distance_to_object(target);
+        var _dist = max(0, point_distance(x, y, target.x, target.y) - (unit_radius + target.unit_radius));
 
         if (_dist <= atk_range) {
             if (state != UNIT_STATE.ATTACK) {
                 state = UNIT_STATE.ATTACK;
 
-                var _frames = sprite_get_number(spr_attack);
-                var _spr_fps = sprite_get_speed(spr_attack);
-                var _spd_type = sprite_get_speed_type(spr_attack);
+                var _v_dur = min(24, atk_speed);
+                if (!use_shape_render && sprite_exists(spr_attack)) {
+                    var _frames = sprite_get_number(spr_attack);
+                    var _spr_fps = sprite_get_speed(spr_attack);
+                    var _spd_type = sprite_get_speed_type(spr_attack);
 
-                var _v_dur = 30;
-                if (_spr_fps > 0) {
-                    if (_spd_type == spritespeed_framespersecond) {
-                        _v_dur = (_frames / _spr_fps) * game_get_speed(gamespeed_fps);
-                    } else {
-                        _v_dur = _frames / _spr_fps;
+                    _v_dur = 30;
+                    if (_spr_fps > 0) {
+                        if (_spd_type == spritespeed_framespersecond) {
+                            _v_dur = (_frames / _spr_fps) * game_get_speed(gamespeed_fps);
+                        } else {
+                            _v_dur = _frames / _spr_fps;
+                        }
                     }
+                    if (_v_dur > atk_speed) _v_dur = atk_speed;
                 }
-                if (_v_dur > atk_speed) _v_dur = atk_speed;
 
                 attack_timer = _v_dur;
             }
@@ -140,21 +231,22 @@ function scr_unit_control_states() {
         }
     }
 
-    // 6. Execute state behavior
-    if (state == UNIT_STATE.MOVE) scr_unit_state_move();
-    else if (state == UNIT_STATE.ATTACK) scr_unit_state_attack();
+    // 7. Execute state behavior
+    if (state == UNIT_STATE.MOVE) scr_unit_state_move(_sim_spd);
+    else if (state == UNIT_STATE.ATTACK) scr_unit_state_attack(_sim_spd);
 }
 
 /// @description: UNIT MOVE
-function scr_unit_state_move() {
+function scr_unit_state_move(_sim_spd = 1) {
     var _vx = 0, _vy = 0;
+    var _eff_spd = (slow_timer > 0) ? (move_speed * 0.6) : move_speed;
 
     if (instance_exists(target)) {
         var _dir = point_direction(x, y, target.x, target.y);
-        _vx = lengthdir_x(move_speed, _dir);
-        _vy = lengthdir_y(move_speed, _dir);
+        _vx = lengthdir_x(_eff_spd, _dir);
+        _vy = lengthdir_y(_eff_spd, _dir);
     } else {
-        _vx = move_speed * side;
+        _vx = _eff_spd * side;
     }
 
     // Separation force among allies
@@ -170,7 +262,7 @@ function scr_unit_state_move() {
         }
     }
 
-    var _sep_limit = max(1.5, move_speed);
+    var _sep_limit = max(1.5, _eff_spd);
     var _sep_len = point_distance(0, 0, _sep_x, _sep_y);
     if (_sep_len > _sep_limit) {
         _sep_x = (_sep_x / _sep_len) * _sep_limit;
@@ -181,64 +273,103 @@ function scr_unit_state_move() {
     y = clamp(y + _vy + _sep_y, 175, 545);
 
     image_xscale = ((_vx != 0) ? sign(_vx) : side) * base_xscale;
-    if (sprite_index != spr_idle) {
-        sprite_index = spr_idle;
-        image_speed = 1;
+    image_yscale = base_yscale;
+
+    if (!use_shape_render) {
+        var _move_spr = sprite_exists(spr_run) ? spr_run : spr_idle;
+        if (sprite_exists(_move_spr) && sprite_index != _move_spr) {
+            sprite_index = _move_spr;
+        }
+        image_speed = _sim_spd;
     }
 }
 
-/// @description: UNIT ATTACK
-function scr_unit_state_attack() {
+/// @description: UNIT ATTACK, PROJECTILES & SKILL TRIGGER
+function scr_unit_state_attack(_sim_spd = 1) {
     if (!instance_exists(target) || target.hp <= 0 || target.state == UNIT_STATE.DIE) {
         state = UNIT_STATE.MOVE;
         return;
     }
 
     image_xscale = ((target.x >= x) ? 1 : -1) * base_xscale;
+    image_yscale = base_yscale;
 
     if (attack_timer > 0) {
-        attack_timer--;
+        var _cd_step = 1.0;
+        if (haste_timer > 0) _cd_step *= 1.3;
+        if (slow_timer > 0) _cd_step *= 0.7;
+        attack_timer = max(0, attack_timer - _cd_step);
 
-        var _frames = sprite_get_number(spr_attack);
-        var _spr_fps = sprite_get_speed(spr_attack);
-        var _spd_type = sprite_get_speed_type(spr_attack);
+        if (!use_shape_render && sprite_exists(spr_attack)) {
+            var _frames = sprite_get_number(spr_attack);
+            var _spr_fps = sprite_get_speed(spr_attack);
+            var _spd_type = sprite_get_speed_type(spr_attack);
 
-        var _v_dur = 30;
-        if (_spr_fps > 0) {
-            if (_spd_type == spritespeed_framespersecond) {
-                _v_dur = (_frames / _spr_fps) * game_get_speed(gamespeed_fps);
+            var _v_dur = 30;
+            if (_spr_fps > 0) {
+                if (_spd_type == spritespeed_framespersecond) {
+                    _v_dur = (_frames / _spr_fps) * game_get_speed(gamespeed_fps);
+                } else {
+                    _v_dur = _frames / _spr_fps;
+                }
+            }
+
+            if (_v_dur > atk_speed) _v_dur = atk_speed;
+
+            if (attack_timer < _v_dur) {
+                if (sprite_index != spr_attack) {
+                    sprite_index = spr_attack;
+                    image_speed = 0;
+                }
+                image_index = ((_v_dur - attack_timer) / _v_dur) * (_frames - 1);
             } else {
-                _v_dur = _frames / _spr_fps;
-            }
-        }
-
-        if (_v_dur > atk_speed) _v_dur = atk_speed;
-
-        if (attack_timer < _v_dur) {
-            if (sprite_index != spr_attack) {
-                sprite_index = spr_attack;
-                image_speed = 0;
-            }
-            image_index = ((_v_dur - attack_timer) / _v_dur) * (_frames - 1);
-        } else {
-            if (sprite_index != spr_idle) {
-                sprite_index = spr_idle;
-                image_speed = 1;
+                if (sprite_exists(spr_idle) && sprite_index != spr_idle) {
+                    sprite_index = spr_idle;
+                }
+                image_speed = _sim_spd;
             }
         }
     } else {
-        if (is_healing_target) {
-            scr_heal_target(id, target, atk_damage * heal_ratio);
-            if (target.hp >= target.max_hp) {
-                target = noone;
-            }
+        // Cast active skill at full Mana, otherwise basic attack/heal/projectile + Mana gain
+        if (is_hero && skill_id != "" && mana >= max_mana) {
+            mana = 0;
+            scr_tactics_cast_skill(id);
         } else {
-            scr_deal_damage(id, target);
+            if (is_healing_target) {
+                scr_spawn_projectile(id, target, "heal", 0, false, 0, true, atk_damage * heal_ratio, global.ui.heal_green);
+                if (target.hp >= target.max_hp) {
+                    target = noone;
+                }
+            } else if (is_hero && role == HERO_ROLE.ARCHER) {
+                scr_spawn_projectile(id, target, "arrow", 1.0, false, 0, false, 0, global.ui.ivory);
+            } else if (is_hero && role == HERO_ROLE.MAGE) {
+                scr_spawn_projectile(id, target, "orb", 1.0, true, 0, false, 0, make_color_rgb(168, 120, 224));
+            } else if (is_hero && role == HERO_ROLE.SUPPORT) {
+                scr_spawn_projectile(id, target, "orb", 1.0, false, 0, false, 0, global.ui.heal_green);
+            } else if (!is_hero && proj_type != "") {
+                var _ecol = (proj_type == "arrow") ? global.ui.wax : make_color_rgb(180, 72, 132);
+                scr_spawn_projectile(id, target, proj_type, 1.0, false, 0, false, 0, _ecol);
+            } else {
+                scr_deal_damage(id, target);
+            }
+
+            if (is_hero && max_mana > 0) {
+                mana = min(max_mana, mana + 22 * mana_gain_mult);
+            }
         }
 
         attack_timer = atk_speed;
 
-        // Dark Summoner spawns 2 dark snakes on attack
+        // Boss telegraphed ability every 3rd attack
+        if (is_boss && boss_ability != "") {
+            boss_attack_count += 1;
+            if (boss_attack_count >= 3) {
+                boss_attack_count = 0;
+                telegraph_timer = telegraph_max;
+            }
+        }
+
+        // Dark Summoner spawns 2 wave-scaled dark snakes on attack
         if (object_index == obj_e_dark_sm) {
             for (var i = 0; i < 2; i++) {
                 var _dist = random(32);
@@ -246,7 +377,7 @@ function scr_unit_state_attack() {
                 var _spawn_x = clamp(x + lengthdir_x(_dist, _dir), 120, 1300);
                 var _spawn_y = clamp(y + lengthdir_y(_dist, _dir), 180, 540);
                 var _snk = instance_create_depth(_spawn_x, _spawn_y, depth, obj_e_dark_snake);
-                _snk.base_xscale = 0.4;
+                scr_wave_apply_enemy_stats(_snk, "snake", wave_hp_mult, wave_atk_mult, false);
             }
         }
 

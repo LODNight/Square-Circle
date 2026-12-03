@@ -1,10 +1,11 @@
 damage = 0;
 alpha = 1;
-vspeed = -0.7;
+vy = -0.7;
 y -= 40;
 
 text_color = c_white;
 prefix = "-";
+custom_text = "";
 
 // Horizontal jitter on spawn
 x += random_range(-10, 10);

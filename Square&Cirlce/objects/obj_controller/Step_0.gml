@@ -1,24 +1,75 @@
-// 1. Update toast banner, card reveal flash, & ring VFX
+// 0. Keep display / fullscreen / GUI scaling synced
+scr_display_update();
+
+// 1. Update toast banner, card reveal flash & confirm timer (real-time frame rate)
 if (banner_timer > 0) banner_timer--;
 if (card_reveal_flash > 0) card_reveal_flash = max(0, card_reveal_flash - 0.045);
-
-for (var i = array_length(global.vfx_list) - 1; i >= 0; i--) {
-    var _v = global.vfx_list[i];
-    _v.r = lerp(_v.r, _v.max_r, 0.22);
-    _v.alpha -= 0.055;
-    if (_v.alpha <= 0) {
-        array_delete(global.vfx_list, i, 1);
-    }
-}
+if (restart_confirm_timer > 0) restart_confirm_timer--;
 
 var _mx = device_mouse_x_to_gui(0);
 var _my = device_mouse_y_to_gui(0);
+var _is_prep = (global.game_state == GAME_STATE.PREP);
 var _has_elevated_card = (pending_hero != undefined) || (selected_hero_idx >= 0 && selected_hero_idx < array_length(squad));
 var _in_card = (_has_elevated_card && point_in_rectangle(_mx, _my, 576, 546, 964, 756));
-var _in_hud = (_my >= 594) || _in_card;
+var _has_side_inspector = (_is_prep && pending_hero != undefined && selected_hero_idx >= 0 && selected_hero_idx < array_length(squad));
+var _in_side_inspector = (_has_side_inspector && point_in_rectangle(_mx, _my, 966, 210, 1342, 462));
+var _in_top_controls = point_in_rectangle(_mx, _my, 1094, 14, 1346, 52);
+var _in_hud = (_my >= 594) || _in_card || _in_top_controls || _in_side_inspector;
 var _lmb_pressed = mouse_check_button_pressed(mb_left);
 
-// 2. GAME OVER State
+// Global speed shortcut during PREP or COMBAT
+if ((global.game_state == GAME_STATE.PREP || global.game_state == GAME_STATE.COMBAT) && keyboard_check_pressed(ord("F"))) {
+    cycle_sim_speed();
+}
+
+// Top-right Speed & Surrender/Restart buttons (active during PREP and COMBAT)
+if ((global.game_state == GAME_STATE.PREP || global.game_state == GAME_STATE.COMBAT) && _lmb_pressed && _in_top_controls) {
+    if (point_in_rectangle(_mx, _my, 1094, 14, 1198, 52)) {
+        cycle_sim_speed();
+        exit;
+    } else if (point_in_rectangle(_mx, _my, 1210, 14, 1346, 52)) {
+        if (restart_confirm_timer > 0) {
+            restart_game("surrender");
+        } else {
+            restart_confirm_timer = 180;
+        }
+        exit;
+    }
+}
+
+// 2. RELIC CHOICE State (Boss Wave Reward)
+if (global.game_state == GAME_STATE.RELIC_CHOICE) {
+    if (keyboard_check_pressed(ord("1"))) { claim_relic(0); exit; }
+    if (keyboard_check_pressed(ord("2"))) { claim_relic(1); exit; }
+    if (keyboard_check_pressed(ord("3"))) { claim_relic(2); exit; }
+
+    if (_lmb_pressed) {
+        var _card_x1 = [208, 533, 858];
+        for (var _ci = 0; _ci < min(3, array_length(relic_choices)); _ci++) {
+            var _rx1 = _card_x1[_ci];
+            if (point_in_rectangle(_mx, _my, _rx1, 230, _rx1 + 300, 500)) {
+                claim_relic(_ci);
+                exit;
+            }
+        }
+    }
+    exit;
+}
+
+// 3. VICTORY State (Wave 20 Boss Cleared)
+if (global.game_state == GAME_STATE.VICTORY) {
+    var _endless_click = (_lmb_pressed && point_in_rectangle(_mx, _my, 463, 426, 673, 482));
+    var _newrun_click = (_lmb_pressed && point_in_rectangle(_mx, _my, 693, 426, 903, 482));
+    if (_endless_click || keyboard_check_pressed(vk_space)) {
+        endless_mode = true;
+        open_relic_choice();
+    } else if (_newrun_click || keyboard_check_pressed(ord("R"))) {
+        restart_game();
+    }
+    exit;
+}
+
+// 4. GAME OVER State
 if (global.game_state == GAME_STATE.GAME_OVER) {
     var _restart_click = (_lmb_pressed && point_in_rectangle(_mx, _my, 553, 426, 813, 482));
     if (_restart_click || keyboard_check_pressed(ord("R")) || keyboard_check_pressed(vk_space)) {
@@ -27,8 +78,13 @@ if (global.game_state == GAME_STATE.GAME_OVER) {
     exit;
 }
 
-// 3. PREP State
+// 5. PREP State
 if (global.game_state == GAME_STATE.PREP) {
+    with (obj_unit_parent) {
+        scr_unit_control_states();
+    }
+    step_vfx_and_text();
+
     // Dice rolling bounce animation
     if (is_rolling) {
         roll_anim_timer--;
@@ -57,8 +113,29 @@ if (global.game_state == GAME_STATE.PREP) {
         start_wave();
     }
     if (keyboard_check_pressed(vk_escape)) {
-        absorb_mode = false;
-        selected_hero_idx = -1;
+        if (prep_mode != PREP_MODE.NORMAL) {
+            prep_mode = PREP_MODE.NORMAL;
+            feed_source_idx = -1;
+        } else {
+            selected_hero_idx = -1;
+            restart_confirm_timer = 0;
+        }
+    }
+
+    // Side Inspector Card clicks (when pending_hero & selected_hero_idx are both active)
+    if (_lmb_pressed && _in_side_inspector) {
+        if (point_in_rectangle(_mx, _my, 1314, 216, 1336, 238)) {
+            selected_hero_idx = -1;
+            prep_mode = PREP_MODE.NORMAL;
+            feed_source_idx = -1;
+        } else if (point_in_rectangle(_mx, _my, 980, 412, 1084, 448)) {
+            swap_pending_with_squad(selected_hero_idx);
+        } else if (point_in_rectangle(_mx, _my, 1092, 412, 1214, 448)) {
+            feed_pending_to_squad(selected_hero_idx);
+        } else if (point_in_rectangle(_mx, _my, 1222, 412, 1328, 448)) {
+            sell_squad_hero(selected_hero_idx);
+        }
+        exit;
     }
 
     // Bottom tabletop & elevated card button clicks
@@ -74,38 +151,52 @@ if (global.game_state == GAME_STATE.PREP) {
         // Pending Hero Card buttons
         else if (pending_hero != undefined) {
             if (point_in_rectangle(_mx, _my, 590, 704, 728, 742)) {
-                deploy_pending_hero();
+                if (array_length(squad) < get_squad_cap()) {
+                    deploy_pending_hero();
+                } else {
+                    prep_mode = (prep_mode == PREP_MODE.SWAP) ? PREP_MODE.NORMAL : PREP_MODE.SWAP;
+                    feed_source_idx = -1;
+                }
             } else if (point_in_rectangle(_mx, _my, 736, 704, 854, 742)) {
                 if (array_length(squad) > 0) {
-                    absorb_mode = !absorb_mode;
+                    prep_mode = (prep_mode == PREP_MODE.FEED) ? PREP_MODE.NORMAL : PREP_MODE.FEED;
+                    feed_source_idx = -1;
                 } else {
-                    show_banner("Place a hero on the mat first before feeding", global.ui.wax, 110);
+                    show_banner(scr_loc("banner_need_hero_to_feed"), global.ui.wax, 110);
                 }
             } else if (point_in_rectangle(_mx, _my, 862, 704, 950, 742)) {
-                var _sell_g = scr_hero_get_sell_value(pending_hero);
-                gold += _sell_g;
-                pending_hero = undefined;
-                absorb_mode = false;
-                show_banner("Sold hero for +" + string(_sell_g) + "g", global.ui.brass_dark, 90);
+                if (can_sell_pending_hero()) {
+                    var _sell_g = scr_hero_get_sell_value(pending_hero);
+                    gold += _sell_g;
+                    pending_hero = undefined;
+                    pending_from_swap = false;
+                    prep_mode = PREP_MODE.NORMAL;
+                    feed_source_idx = -1;
+                    show_banner(scr_loc("banner_sold_hero", [_sell_g]), global.ui.brass_dark, 90);
+                } else {
+                    show_banner(scr_loc("banner_cannot_sell_pending"), global.ui.wax, 120);
+                }
             }
         }
-        // Selected Hero Card Sell button
+        // Bottom Selected Hero Card buttons (Feed to another hero / Sell)
         else if (selected_hero_idx >= 0 && selected_hero_idx < array_length(squad)) {
-            if (point_in_rectangle(_mx, _my, 828, 704, 950, 742)) {
-                var _sel_h = squad[selected_hero_idx];
-                var _refund = scr_hero_get_sell_value(_sel_h);
-                gold += _refund;
-                if (instance_exists(_sel_h.inst)) {
-                    instance_destroy(_sel_h.inst);
+            if (point_in_rectangle(_mx, _my, 744, 704, 842, 742)) {
+                if (array_length(squad) >= 2) {
+                    if (prep_mode == PREP_MODE.FEED_SQUAD && feed_source_idx == selected_hero_idx) {
+                        prep_mode = PREP_MODE.NORMAL;
+                        feed_source_idx = -1;
+                    } else {
+                        prep_mode = PREP_MODE.FEED_SQUAD;
+                        feed_source_idx = selected_hero_idx;
+                    }
                 }
-                array_delete(squad, selected_hero_idx, 1);
-                selected_hero_idx = -1;
-                show_banner("Sold hero for +" + string(_refund) + "g", global.ui.brass_dark, 90);
+            } else if (point_in_rectangle(_mx, _my, 850, 704, 950, 742)) {
+                sell_squad_hero(selected_hero_idx);
             }
         }
     }
 
-    // Battlefield hero click / absorb / drag-and-drop
+    // Battlefield hero click / swap / feed / drag-and-drop (always active even while holding pending_hero!)
     if (_lmb_pressed && !_in_hud) {
         var _hit_idx = -1;
         var _best_dist = 38;
@@ -121,17 +212,17 @@ if (global.game_state == GAME_STATE.PREP) {
         }
 
         if (_hit_idx >= 0) {
-            if (absorb_mode && pending_hero != undefined) {
-                var _target_h = squad[_hit_idx];
-                var _res = scr_hero_absorb(_target_h, pending_hero);
-                if (_res.leveled_up) {
-                    show_banner("Star Up! " + global.role_db[_target_h.role].name + " reached " + string(_res.new_star) + "*", global.ui.brass_dark, 140);
+            if (prep_mode == PREP_MODE.SWAP && pending_hero != undefined) {
+                swap_pending_with_squad(_hit_idx);
+            } else if (prep_mode == PREP_MODE.FEED && pending_hero != undefined) {
+                feed_pending_to_squad(_hit_idx);
+            } else if (prep_mode == PREP_MODE.FEED_SQUAD && feed_source_idx >= 0) {
+                if (_hit_idx == feed_source_idx) {
+                    prep_mode = PREP_MODE.NORMAL;
+                    feed_source_idx = -1;
                 } else {
-                    show_banner("Fed +" + string(_res.gained) + " Exp to " + global.role_db[_target_h.role].name, global.ui.emerald, 100);
+                    feed_squad_to_squad(feed_source_idx, _hit_idx);
                 }
-                pending_hero = undefined;
-                absorb_mode = false;
-                selected_hero_idx = _hit_idx;
             } else {
                 press_hero_idx = _hit_idx;
                 press_start_x = mouse_x;
@@ -142,7 +233,8 @@ if (global.game_state == GAME_STATE.PREP) {
             }
         } else {
             selected_hero_idx = -1;
-            absorb_mode = false;
+            prep_mode = PREP_MODE.NORMAL;
+            feed_source_idx = -1;
         }
     }
 
@@ -178,57 +270,10 @@ if (global.game_state == GAME_STATE.PREP) {
     exit;
 }
 
-// 4. COMBAT State
+// 6. COMBAT State (driven by global.sim_speed: 1x / 2x / 3x)
 if (global.game_state == GAME_STATE.COMBAT) {
-    if (wave_queue_idx < array_length(wave_queue)) {
-        wave_spawn_timer--;
-        if (wave_spawn_timer <= 0) {
-            var _entry = wave_queue[wave_queue_idx];
-            scr_wave_spawn_enemy(_entry, 195, 525);
-            wave_queue_idx++;
-            if (wave_queue_idx < array_length(wave_queue)) {
-                wave_spawn_timer = wave_queue[wave_queue_idx].delay;
-            }
-        }
-    }
-
-    // Wave ends when either side is completely eliminated
-    if (scr_count_alive_heroes() == 0) {
-        with (obj_enemy_unit) {
-            if (object_index != obj_tower_enemy) instance_destroy();
-        }
-        with (obj_damage_text) {
-            instance_destroy();
-        }
-
-        if (scr_wave_is_boss(wave)) {
-            global.game_state = GAME_STATE.GAME_OVER;
-            show_banner("Fallen at Boss Wave " + string(wave), global.ui.wax_boss, 9999);
-        } else {
-            lives_left = max(0, lives_left - 1);
-            if (lives_left <= 0) {
-                global.game_state = GAME_STATE.GAME_OVER;
-                show_banner("Fallen at Wave " + string(wave), global.ui.wax_boss, 9999);
-            } else {
-                global.game_state = GAME_STATE.PREP;
-                rolls_this_wave = 0;
-                respawn_squad();
-                show_banner("Wave failed (-1 Life) - Retry Wave " + string(wave), global.ui.wax, 180);
-            }
-        }
-    } else if (wave_queue_idx >= array_length(wave_queue) && scr_count_alive_enemies() == 0) {
-        var _reward = 25 + wave * 5 + (scr_wave_is_boss(wave) ? 25 : 0);
-        gold += _reward;
-        wave += 1;
-        best_wave = max(best_wave, wave);
-        rolls_this_wave = 0;
-
-        with (obj_damage_text) {
-            instance_destroy();
-        }
-
-        global.game_state = GAME_STATE.PREP;
-        respawn_squad();
-        show_banner("Wave cleared! +" + string(_reward) + "g - Prepare for Wave " + string(wave), global.ui.emerald, 180);
+    repeat (global.sim_speed) {
+        step_combat_tick();
+        if (global.game_state != GAME_STATE.COMBAT) break;
     }
 }

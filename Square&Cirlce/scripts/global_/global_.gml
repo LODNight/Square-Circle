@@ -8,7 +8,16 @@ enum UNIT_STATE {
 enum GAME_STATE {
     PREP,
     COMBAT,
+    RELIC_CHOICE,
+    VICTORY,
     GAME_OVER
+}
+
+enum PREP_MODE {
+    NORMAL,
+    FEED,
+    FEED_SQUAD,
+    SWAP
 }
 
 enum HERO_ROLE {

@@ -99,7 +99,7 @@ if (instance_exists(obj_controller) && variable_global_exists("game_state")) {
         obj_controller.zone_x2,
         obj_controller.zone_y2,
         global.game_state == GAME_STATE.PREP,
-        obj_controller.absorb_mode
+        obj_controller.prep_mode != PREP_MODE.NORMAL
     );
 }
 
