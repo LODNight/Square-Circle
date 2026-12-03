@@ -10,6 +10,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,19 @@ from typing import Any
 AWAKEN_LEVELS = [3, 6, 9]
 EXP_TO_NEXT_BASE = 2
 LEVEL_STAT_STEP = 0.05
+SELL_LEVEL_STEP = 0.10
+FEED_REFUND_RATIO = 0.5
+FEED_SAME_ROLE_MULT = 1.5
 AWAKEN_TIER_SCALE = [1.0, 1.5, 2.0]
+
+RARITIES = [
+    {"id": "common", "name": "Common", "mult": 1.0, "sell_gold": 5, "absorb_val": 1, "variant_eligible": False, "color": "#7a7268"},
+    {"id": "uncommon", "name": "Uncommon", "mult": 1.25, "sell_gold": 8, "absorb_val": 2, "variant_eligible": False, "color": "#3b7a52"},
+    {"id": "rare", "name": "Rare", "mult": 1.55, "sell_gold": 12, "absorb_val": 3, "variant_eligible": False, "color": "#2e5f94"},
+    {"id": "epic", "name": "Epic", "mult": 1.95, "sell_gold": 18, "absorb_val": 5, "variant_eligible": True, "color": "#6e3f8a"},
+    {"id": "legendary", "name": "Legendary", "mult": 2.5, "sell_gold": 28, "absorb_val": 8, "variant_eligible": True, "color": "#b87d1c"},
+    {"id": "mystic", "name": "Mystic", "mult": 3.5, "sell_gold": 50, "absorb_val": 12, "variant_eligible": False, "color": "#9b2335"},
+]
 
 GENERIC_UPGRADES = [
     {"id": "up_gen_atk", "name": "Sharpened", "stat": "+12% ATK", "t1": "+12% ATK", "t2": "+18% ATK", "t3": "+24% ATK"},
@@ -33,6 +46,7 @@ CLASS_TREES: list[dict[str, Any]] = [
         "role": "Warrior",
         "key": "warrior",
         "base_stats": "HP 130 | ATK 18 | DEF 8 | RNG 20 | CD 45t",
+        "stats": {"hp": 130, "atk": 18, "def": 8, "rng": 20, "cd": 45, "dodge": 5},
         "base_skill": "Whirlwind Cleave (80 Mana, 145% ATK AoE r=85)",
         "t1": {"id": "up_warrior_t1_wide_arc", "name": "Wide Arc", "desc": "Whirlwind +25% radius"},
         "t2": {"id": "up_warrior_t2_berserker", "name": "Berserker", "desc": "+25% ATK, -10% HP"},
@@ -42,6 +56,10 @@ CLASS_TREES: list[dict[str, Any]] = [
             "name": "Ascend: Knight",
             "cond": "Epic / Legendary only (Mystic skips Ascend)",
             "mults": "HP x1.15 | ATK x1.20 | DEF x1.15",
+            "hp_mult": 1.15,
+            "atk_mult": 1.20,
+            "def_mult": 1.15,
+            "dodge_bonus": 0,
             "skill": "Royal Judgment (175% wider Cleave r=110 + 20% HP Shield)",
         },
     },
@@ -49,6 +67,7 @@ CLASS_TREES: list[dict[str, Any]] = [
         "role": "Tank",
         "key": "tank",
         "base_stats": "HP 240 | ATK 10 | DEF 18 | RNG 18 | CD 75t",
+        "stats": {"hp": 240, "atk": 10, "def": 18, "rng": 18, "cd": 75, "dodge": 2},
         "base_skill": "Iron Bastion (80 Mana, 35% HP Shield + Taunt r=180)",
         "t1": {"id": "up_tank_t1_bulwark", "name": "Bulwark", "desc": "Iron Bastion shield +10% Max HP"},
         "t2": {"id": "up_tank_t2_provoke", "name": "Provoke", "desc": "Taunt +30% dur, +10 DEF while Taunting"},
@@ -58,6 +77,10 @@ CLASS_TREES: list[dict[str, Any]] = [
             "name": "Ascend: Heavy Armor",
             "cond": "Epic / Legendary only (Mystic skips Ascend)",
             "mults": "HP x1.25 | ATK x1.05 | DEF x1.30",
+            "hp_mult": 1.25,
+            "atk_mult": 1.05,
+            "def_mult": 1.30,
+            "dodge_bonus": 0,
             "skill": "Juggernaut Aegis (50% HP Shield, Taunt r=240, 25% Reflect)",
         },
     },
@@ -65,6 +88,7 @@ CLASS_TREES: list[dict[str, Any]] = [
         "role": "Assassin",
         "key": "assassin",
         "base_stats": "HP 95 | ATK 26 | DEF 4 | RNG 20 | CD 35t | Dodge 20%",
+        "stats": {"hp": 95, "atk": 26, "def": 4, "rng": 20, "cd": 35, "dodge": 20},
         "base_skill": "Shadow Step (70 Mana, Blink backline 220% Crit)",
         "t1": {"id": "up_assassin_t1_lethal_edge", "name": "Lethal Edge", "desc": "+15% Crit chance"},
         "t2": {"id": "up_assassin_t2_afterimage", "name": "Afterimage", "desc": "+10% Dodge, Shadow Step -10 Mana"},
@@ -74,6 +98,10 @@ CLASS_TREES: list[dict[str, Any]] = [
             "name": "Ascend: Mercenary",
             "cond": "Epic / Legendary only (Mystic skips Ascend)",
             "mults": "HP x1.10 | ATK x1.25 | DEF x1.05 | Dodge +8",
+            "hp_mult": 1.10,
+            "atk_mult": 1.25,
+            "def_mult": 1.05,
+            "dodge_bonus": 8,
             "skill": "Executioner's Mark (260% Crit, 30% heal & 35 Mana on kill)",
         },
     },
@@ -81,6 +109,7 @@ CLASS_TREES: list[dict[str, Any]] = [
         "role": "Mage",
         "key": "mage",
         "base_stats": "HP 85 | ATK 22 | DEF 3 | RNG 180 | CD 60t",
+        "stats": {"hp": 85, "atk": 22, "def": 3, "rng": 180, "cd": 60, "dodge": 5},
         "base_skill": "Arcane Frost Nova (90 Mana, 135% ATK AoE + Slow + Burn)",
         "t1": {"id": "up_mage_t1_wide_nova", "name": "Wide Nova", "desc": "Nova +20% radius"},
         "t2": {"id": "up_mage_t2_searing", "name": "Searing", "desc": "Burn +40% dmg, +60 ticks"},
@@ -91,6 +120,7 @@ CLASS_TREES: list[dict[str, Any]] = [
         "role": "Archer",
         "key": "archer",
         "base_stats": "HP 95 | ATK 19 | DEF 4 | RNG 240 | CD 50t",
+        "stats": {"hp": 95, "atk": 19, "def": 4, "rng": 240, "cd": 50, "dodge": 8},
         "base_skill": "Piercing Volley (80 Mana, 3 arrows 125% ATK, 35% pierce)",
         "t1": {"id": "up_archer_t1_piercing_tips", "name": "Piercing Tips", "desc": "+15% Armor Pierce"},
         "t2": {"id": "up_archer_t2_extra_arrows", "name": "Extra Arrows", "desc": "Volley +2 arrows"},
@@ -101,6 +131,7 @@ CLASS_TREES: list[dict[str, Any]] = [
         "role": "Support",
         "key": "support",
         "base_stats": "HP 110 | ATK 12 | DEF 6 | RNG 170 | CD 65t",
+        "stats": {"hp": 110, "atk": 12, "def": 6, "rng": 170, "cd": 65, "dodge": 5},
         "base_skill": "Sanctuary Hymn (80 Mana, Heal 2 allies 160% +30% ASPD Haste)",
         "t1": {"id": "up_support_t1_gentle_light", "name": "Gentle Light", "desc": "+20% Healing"},
         "t2": {"id": "up_support_t2_wide_hymn", "name": "Wide Hymn", "desc": "Sanctuary targets 3 allies, +20% radius"},
@@ -225,21 +256,65 @@ def generate_markdown() -> str:
     return "\n".join(lines)
 
 
+def generate_viewer_js() -> str:
+    payload = {
+        "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "config": {
+            "level_max": 9,
+            "exp_to_next_base": EXP_TO_NEXT_BASE,
+            "level_stat_step": LEVEL_STAT_STEP,
+            "sell_level_step": SELL_LEVEL_STEP,
+            "feed_refund_ratio": FEED_REFUND_RATIO,
+            "feed_same_role_mult": FEED_SAME_ROLE_MULT,
+            "awaken_levels": AWAKEN_LEVELS,
+            "awaken_tier_scale": AWAKEN_TIER_SCALE,
+        },
+        "exp_curve": [
+            {
+                "lv": lv,
+                "to_next": to_next,
+                "cum_exp": cum,
+                "stat_mult": round(mult, 4),
+                "milestone": ms,
+            }
+            for lv, to_next, cum, mult, ms in build_exp_table()
+        ],
+        "rarities": RARITIES,
+        "generic_pool": GENERIC_UPGRADES,
+        "classes": CLASS_TREES,
+    }
+    return (
+        "// Auto-generated by tools/generate_upgrade_diagram.py — DO NOT EDIT MANUALLY\n"
+        f"window.UPGRADE_TREE_DATA = {json.dumps(payload, indent=2, ensure_ascii=False)};\n"
+    )
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate Hero Upgrade & Awakening Mermaid diagrams.")
+    parser = argparse.ArgumentParser(description="Generate Hero Upgrade & Awakening Mermaid diagrams and viewer JS data.")
     parser.add_argument(
         "--out",
         type=str,
         default="docs/HERO_UPGRADE_TREE.md",
         help="Output Markdown file path (default: docs/HERO_UPGRADE_TREE.md)",
     )
+    parser.add_argument(
+        "--js",
+        type=str,
+        default="art/viewer/upgrade-tree-data.js",
+        help="Output viewer JS data file path (default: art/viewer/upgrade-tree-data.js)",
+    )
     args = parser.parse_args()
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    content = generate_markdown()
-    out_path.write_text(content, encoding="utf-8")
+    out_path.write_text(generate_markdown(), encoding="utf-8")
     print(f"Generated upgrade tree diagrams ({len(CLASS_TREES)} classes): {out_path}")
+
+    if args.js:
+        js_path = Path(args.js)
+        js_path.parent.mkdir(parents=True, exist_ok=True)
+        js_path.write_text(generate_viewer_js(), encoding="utf-8")
+        print(f"Generated viewer upgrade data: {js_path}")
     return 0
 
 

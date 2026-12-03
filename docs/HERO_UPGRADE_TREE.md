@@ -1,6 +1,6 @@
 # Square & Circle — Hero Upgrade & Awakening Diagrams (S3 Spec)
 
-- **Generated:** 2026-12-03 18:46:36
+- **Generated:** 2026-12-03 18:52:37
 - **Progression Model:** `Level 1..9` (`+5% HP/ATK/DEF per level`) + `Awakening` at `Lv 3, 6, 9` (3 choices per milestone)
 - **Variant Rule:** Only `Warrior`, `Tank`, `Assassin` at `Epic` or `Legendary` receive a guaranteed **Ascend** branch at **Tier 2 (Lv 6)**. `Mystic` and `Common..Rare` stay on base art and choose from Role + Generic options.
 
